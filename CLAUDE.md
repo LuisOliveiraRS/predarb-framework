@@ -126,14 +126,14 @@ O arquivo `CLAUDE_CODE_PROMPT_INICIAL.txt` permanece fora do versionamento: dupl
 ### Última validação completa
 
 ```text
-996 passed, 10 deselected, 2 warnings in 148.23s
+997 passed, 10 deselected, 2 warnings in 157.59s   (05/08/2026)
 git diff --check: aprovado
 node --check dashboard.js: sintaxe aprovada
 auditoria de flags financeiras: nenhuma ocorrência True em app/
 varredura de segredos no diff: nenhum indício
 ```
 
-Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com a 20D. Mais 10 de integracao, fora da suite padrao.
+Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D e **997** com o teste de cache-busting que veio logo atrás, no commit `5c4e89d`. Mais 10 de integracao, fora da suite padrao.
 
 Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a máquina, não o código. Rodar em lotes contorna:
 
@@ -142,7 +142,11 @@ Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a
 Get-ChildItem tests\test_*.py | Sort-Object Name
 ```
 
-O total esperado é **996**, com 10 deselected. (Este parágrafo dizia 981 até 05/08/2026, contradizendo o bloco de validação logo acima; o número correto é o da 20D.)
+O total esperado é **997**, com 10 deselected.
+
+Esse número já esteve errado duas vezes, das duas por motivos diferentes. Até 05/08/2026 este parágrafo dizia 981, contradizendo o bloco de validação três parágrafos acima, que dizia 996. E o próprio 996 estava defasado: a suíte rodada em 05/08/2026 devolveu 997, porque o commit `5c4e89d` acrescentou um teste ao arquivo da 20D **depois** de o total ter sido registrado.
+
+Daí a regra: quem fecha uma fase anota o total; quem faz o commit de correção seguinte precisa anotar de novo.
 
 ### Teste instável conhecido
 
@@ -1074,7 +1078,7 @@ Valem registro porque vão reaparecer.
 
 ### 20D — painel do scanner cripto no dashboard
 
-Implementada em 03/08/2026, merjada na `main` pelo commit `b6b5002` em 04/08/2026 e implantada em produção pelo push seguinte. Fecha a Fase 20. 981 testes antes, 996 depois.
+Implementada em 03/08/2026, merjada na `main` pelo commit `b6b5002` em 04/08/2026 e implantada em produção pelo push seguinte. Fecha a Fase 20. 981 testes antes, 996 com o painel e 997 depois do commit `5c4e89d`, que corrigiu os cache-busters e trouxe um teste junto.
 
 ```text
 dashboard/templates/dashboard.html          +142  painel e navegação
@@ -1082,6 +1086,8 @@ dashboard/static/js/dashboard.js            +468  render, fetch, estados
 dashboard/static/css/dashboard.css           +55  alertas, rejeições
 tests/test_phase20d_crypto_dashboard.py      +15 testes
 ```
+
+Um décimo sexto teste entrou depois, no commit `5c4e89d`: `test_static_assets_were_cache_busted_for_this_phase`. O template versiona JS e CSS por query string, e publicar código novo sem bumpar a versão entrega o arquivo antigo a quem já visitou o dashboard — o painel aparece sem estilo e sem comportamento, enquanto o servidor parece correto, porque de fato serve o conteúdo novo e ninguém o pede. Foi pego na validação local da 20D, com o template ainda apontando para `v=17-background-2`.
 
 O painel consome `/crypto/scanner/snapshot` e `/crypto/scanner/status`, e exibe métricas do coletor, tabela de rotas com a decomposição de custos do `ProfitBreakdown`, rotas rejeitadas com motivo e estágio, e erros por venue.
 
@@ -2346,7 +2352,7 @@ Leia integralmente o arquivo CLAUDE.md na raiz do projeto antes de agir.
 
 Estamos em C:\predarb-framework, branch main, sincronizada com origin/main.
 
-A Fase 20 está concluída em todos os quatro incrementos, com 996 testes
+A Fase 20 está concluída em todos os quatro incrementos, com 997 testes
 aprovados, e inteira em produção: as Fases 18 a 20C desde 03/08/2026 e a
 20D desde 04/08/2026. O scanner cripto continua desligado em produção.
 
