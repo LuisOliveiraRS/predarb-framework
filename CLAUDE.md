@@ -2,9 +2,9 @@
 
 > Coloque este arquivo na raiz de `C:\predarb-framework` para servir como contexto principal do Claude Code no VSCode.
 >
-> Data do contexto: 03/08/2026.
+> Data do contexto: 05/08/2026.
 >
-> Estado: as Fases 17 a 20C estão implantadas em produção. As Fases 18 a 20C chegaram lá em **03/08/2026**, no push que sincronizou `main` com `origin/main`; até então estavam apenas locais. O coletor cripto tem job de scheduler e API, **ambos desligados por default e desligados em produção**. A Fase 20D — o painel do scanner no dashboard — está implementada e commitada na branch `feature/phase-20d-crypto-dashboard`, sem merge e sem deploy.
+> Estado: a Fase 20 está **inteira em produção**, nos quatro incrementos. As Fases 18 a 20C chegaram lá em **03/08/2026**, no push que sincronizou `main` com `origin/main`; a 20D foi merjada na `main` em **04/08/2026** pelo commit `b6b5002` e o push subsequente a implantou. O coletor cripto tem job de scheduler e API, **ambos desligados por default e desligados em produção**.
 >
 > A pendência de segurança da seção 4 foi **fechada em 02/08/2026**: a autenticação passou a ser exigida em produção. Ver seção 4 para o estado atual e para os defeitos conhecidos da experiência de login.
 
@@ -88,12 +88,14 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-feature/phase-20d-crypto-dashboard
+main
 ```
 
-As branches anteriores já foram merjadas na `main`. Confira sempre com `git status --short --branch` antes de confiar neste campo: ele já ficou defasado três vezes.
+Todas as branches de feature já foram merjadas. Confira sempre com `git status --short --branch` antes de confiar neste campo: ele já ficou defasado **quatro** vezes — a mais recente descoberta em 05/08/2026, quando o documento ainda apontava `feature/phase-20d-crypto-dashboard` como branch atual e afirmava que a 20D não tinha merge nem deploy, um dia depois de ambos terem acontecido.
 
-**`main` e `origin/main` estão sincronizados desde 03/08/2026.** Antes disso `main` acumulava dois commits locais da Fase 20C, e o repositório remoto ficava atrás do que a seção 5 descrevia como pronto.
+**`main` e `origin/main` estão sincronizados desde 03/08/2026**, e continuavam em 05/08/2026 (`git rev-list --left-right --count` devolveu `0 0`). Antes de 03/08 a `main` acumulava dois commits locais da Fase 20C, e o repositório remoto ficava atrás do que a seção 5 descrevia como pronto.
+
+Lição que já se repetiu: **um merge na `main` só está terminado quando este documento é atualizado no mesmo movimento.** Como o push é deploy, o intervalo entre merjar e documentar é uma janela em que produção e documentação discordam, e quem abrir a próxima sessão parte da versão errada.
 
 ### Base conhecida
 
@@ -140,7 +142,7 @@ Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a
 Get-ChildItem tests\test_*.py | Sort-Object Name
 ```
 
-O total esperado permanece 981, com 10 deselected.
+O total esperado é **996**, com 10 deselected. (Este parágrafo dizia 981 até 05/08/2026, contradizendo o bloco de validação logo acima; o número correto é o da 20D.)
 
 ### Teste instável conhecido
 
@@ -210,6 +212,35 @@ Consequências:
 - não assumir coordenação distribuída entre múltiplos workers.
 
 Um reinício zera a memória: `history_points` volta a `0` e o snapshot volta a `WARMING_UP` até o primeiro ciclo do coletor. Isso é esperado. O histórico persistente é reidratado do banco dedicado.
+
+#### Deploy da Fase 20D — 04/08/2026
+
+O merge `b6b5002` entrou na `main` em 04/08/2026 às 18:08 e o push seguinte implantou o painel do scanner cripto. Verificado em produção em 05/08/2026:
+
+```text
+GET /health                    200  {"status":"healthy","version":"0.1.0"}
+GET /auth/config               200  enabled=true  dashboard_required=true
+GET /crypto/scanner/status     401  (autenticacao do roteador ativa)
+GET /rota-inexistente          404  (controle)
+GET /dashboard                 200  HTML com crypto-scanner e
+                                    crypto-scanner-alerts
+GET /static/js/dashboard.js    200  44 KB, contem cryptoScannerState
+                                    e /crypto/scanner/snapshot
+flags financeiras              todas false, read_only=true
+```
+
+O scanner cripto continua desligado: `CRYPTO_SCANNER_ENABLED` segue indefinido no ambiente.
+
+#### O serviço hiberna, e o primeiro acesso falha com `503`
+
+Descoberto em 05/08/2026. Depois de um período ocioso, o Render Free derruba o processo, e as primeiras requisições devolvem **`503` com `Retry-After: 5`** — não `502`, não timeout. É o cold start, não indisponibilidade real: uma segunda chamada, alguns segundos depois, responde `200`.
+
+Duas consequências práticas:
+
+- **`503` sozinho não é evidência de deploy quebrado.** Antes de investigar, acorde o serviço com uma chamada a `/health` e repita.
+- **Logo após o cold start o coletor mostra `cycles=0` e `last_status=IDLE`.** Isso não contradiz a seção 25, que exige `cycles >= 1`: o critério vale para processo já aquecido. O primeiro ciclo entra dentro do intervalo configurado, 60 s.
+
+O `WebFetch` não serve para acordar o serviço — ele devolve o corpo vazio no `503` e ainda **cacheia a resposta por 15 minutos por URL**, então a repetição imediata devolve o mesmo erro. Use `Invoke-WebRequest` com timeout folgado, ou varie a query string a cada tentativa.
 
 ### Autenticação em produção — ATIVA desde 02/08/2026
 
@@ -1043,7 +1074,7 @@ Valem registro porque vão reaparecer.
 
 ### 20D — painel do scanner cripto no dashboard
 
-Implementada em 03/08/2026, na branch `feature/phase-20d-crypto-dashboard`. Fecha a Fase 20. 981 testes antes, 996 depois.
+Implementada em 03/08/2026, merjada na `main` pelo commit `b6b5002` em 04/08/2026 e implantada em produção pelo push seguinte. Fecha a Fase 20. 981 testes antes, 996 depois.
 
 ```text
 dashboard/templates/dashboard.html          +142  painel e navegação
@@ -1932,7 +1963,7 @@ Merge `823d84f`, tag `phase-17-background-radar-collector`, implantada e validad
 Ficou de fora, por ser independente desta fase:
 
 - ligar a exigência de autenticação em produção (seção 4) — **feito em 02/08/2026**;
-- `/docs` e `/openapi.json` respondem publicamente — **ainda aberto**; não é fechado pelas flags de autenticação e continua expondo a superfície completa da API.
+- `/docs` e `/openapi.json` respondem publicamente — **ainda aberto**; não é fechado pelas flags de autenticação e continua expondo a superfície completa da API. Reconfirmado em 05/08/2026: ambos devolvem `200` sem credencial, e o `/openapi.json` tem 169 KB — ou seja, o esquema inteiro, incluindo as rotas cripto que exigem autenticação para serem chamadas.
 
 Os dois defeitos de experiência de login registrados na seção 4 também seguem em aberto e não têm fase atribuída.
 
@@ -1978,7 +2009,7 @@ Dividida em quatro incrementos, todos implementados. Detalhes na seção 5.
 - **20C** API autenticada;
 - **20D** painel no dashboard.
 
-Nenhuma ordem real. As Fases 20A a 20C estão em produção desde 03/08/2026, com o coletor desligado; a 20D segue em branch, sem merge.
+Nenhuma ordem real. As Fases 20A a 20C estão em produção desde 03/08/2026 e a 20D desde 04/08/2026, com o coletor cripto desligado.
 
 ### Fase 21 — replay/backtesting
 
@@ -2313,12 +2344,11 @@ https://docs.stargate.finance/
 ```text
 Leia integralmente o arquivo CLAUDE.md na raiz do projeto antes de agir.
 
-Estamos em C:\predarb-framework, branch
-feature/phase-20d-crypto-dashboard.
+Estamos em C:\predarb-framework, branch main, sincronizada com origin/main.
 
 A Fase 20 está concluída em todos os quatro incrementos, com 996 testes
-aprovados. As Fases 17 a 20C estão em produção; a 20D está commitada na
-branch, sem merge e sem deploy.
+aprovados, e inteira em produção: as Fases 18 a 20C desde 03/08/2026 e a
+20D desde 04/08/2026. O scanner cripto continua desligado em produção.
 
 ATENÇÃO: o Render está com auto-deploy on commit no branch main. Um push
 para main é um deploy de produção. Não faça commit, push, merge, tag,
@@ -2332,8 +2362,9 @@ Primeiro:
 
 Não altere arquivos ainda.
 
-Depois decidiremos entre merjar a 20D, ligar o scanner cripto em produção
-com CRYPTO_SCANNER_ENABLED, ou seguir para a Fase 21 (replay/backtesting).
+Depois decidiremos entre ligar o scanner cripto em produção com
+CRYPTO_SCANNER_ENABLED, seguir para a Fase 21 (replay/backtesting), ou
+atacar as pendências sem fase listadas abaixo.
 Nenhuma execução real deverá ser habilitada sem autorização explícita e sem
 cumprir o checklist definido no CLAUDE.md.
 
