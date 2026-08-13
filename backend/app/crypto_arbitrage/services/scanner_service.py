@@ -25,6 +25,7 @@ from typing import Any, AsyncContextManager, Callable
 
 from app.crypto_arbitrage.domain.errors import (
     CryptoArbitrageError,
+    VenueBannedError,
 )
 from app.crypto_arbitrage.domain.models import (
     OrderBookSnapshot,
@@ -33,6 +34,9 @@ from app.crypto_arbitrage.domain.symbols import SymbolPair
 from app.crypto_arbitrage.opportunities.cex_cex import (
     CexCexScanner,
     ScanReport,
+)
+from app.crypto_arbitrage.risk.circuit_breaker import (
+    VenueCircuitBreaker,
 )
 
 
@@ -62,12 +66,19 @@ class CryptoScannerService:
         cycle_context: (
             Callable[[], AsyncContextManager[Any]] | None
         ) = None,
+        circuit_breaker: VenueCircuitBreaker | None = None,
     ) -> None:
         self.scanner = scanner
         self.sources = dict(sources)
         self.pair = pair
         self.quantity = quantity
         self.enabled = bool(enabled)
+
+        # Venue que baniu o IP fica fora dos ciclos ate o prazo
+        # passar. Insistir escala a punicao — ver o modulo.
+        self.circuit_breaker = (
+            circuit_breaker or VenueCircuitBreaker()
+        )
 
         # Recursos que nao podem atravessar event loops — hoje o
         # cliente httpx — sao abertos e fechados aqui, dentro do
@@ -110,23 +121,63 @@ class CryptoScannerService:
         as demais. O erro é preservado por venue, porque "o
         scanner não achou nada" e "a OKX está fora" pedem ações
         diferentes.
+
+        Venue com circuito aberto não é sequer consultada: ela
+        baniu este IP, e insistir escala a punição.
         """
 
         reference = now or self._now()
 
         async def fetch(venue_id: str, source: Any):
+            remaining = (
+                self.circuit_breaker.seconds_until_close(
+                    venue_id,
+                )
+            )
+
+            if remaining > 0:
+                return (
+                    venue_id,
+                    None,
+                    (
+                        "circuito aberto: a venue baniu este "
+                        f"IP. Faltam {remaining}s."
+                    ),
+                )
+
             try:
                 snapshot = await source.fetch_snapshot(
                     self.pair,
                     received_timestamp=reference,
                 )
+            except VenueBannedError as exc:
+                block = self.circuit_breaker.record_ban(
+                    venue_id,
+                    retry_after_seconds=(
+                        exc.retry_after_seconds
+                    ),
+                    reason=str(exc),
+                )
 
-                return (venue_id, snapshot, None)
+                return (
+                    venue_id,
+                    None,
+                    (
+                        f"{exc} Circuito aberto por "
+                        f"{int(round(block.cooldown_seconds))}s."
+                    ),
+                )
             except (
                 CryptoArbitrageError,
                 Exception,
             ) as exc:
                 return (venue_id, None, str(exc))
+
+            # So fecha o circuito depois de a venue provar que
+            # voltou, nunca por decurso de prazo apenas.
+            self.circuit_breaker.record_success(venue_id)
+
+            return (venue_id, snapshot, None)
 
         results = await asyncio.gather(
             *(
@@ -294,6 +345,9 @@ class CryptoScannerService:
                     self._snapshot is not None
                 ),
                 "scanner": self.scanner.status(),
+                "circuit_breaker": (
+                    self.circuit_breaker.status()
+                ),
             }
         )
 

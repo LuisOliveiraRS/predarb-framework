@@ -74,6 +74,12 @@ class Settings(BaseSettings):
     CRYPTO_SCANNER_TAKER_FEES: str = (
         "BINANCE:0.001,OKX:0.001,BYBIT:0.001"
     )
+    # Circuit breaker por venue. Usado quando a venue bane o IP
+    # (HTTP 418 ou 403). O Retry-After da resposta tem prioridade
+    # sobre o default; o teto limita cabecalho absurdo.
+    CRYPTO_SCANNER_BAN_COOLDOWN_SECONDS: int = 300
+    CRYPTO_SCANNER_BAN_MAX_COOLDOWN_SECONDS: int = 86_400
+
     CRYPTO_SCANNER_REQUEST_TIMEOUT_SECONDS: int = 10
     CRYPTO_SCANNER_RATE_LIMIT_CAPACITY: int = 10
     CRYPTO_SCANNER_RATE_LIMIT_REFILL_PER_SECOND: str = "5"
@@ -745,6 +751,28 @@ class Settings(BaseSettings):
             raise ValueError(
                 "CRYPTO_SCANNER_RATE_LIMIT_CAPACITY deve ser "
                 "positivo."
+            )
+
+        if not (
+            30
+            <= self.CRYPTO_SCANNER_BAN_COOLDOWN_SECONDS
+            <= 86_400
+        ):
+            raise ValueError(
+                "CRYPTO_SCANNER_BAN_COOLDOWN_SECONDS deve "
+                "ficar entre 30 e 86400."
+            )
+
+        if not (
+            self.CRYPTO_SCANNER_BAN_COOLDOWN_SECONDS
+            <= self.CRYPTO_SCANNER_BAN_MAX_COOLDOWN_SECONDS
+            <= 259_200
+        ):
+            # O teto de 3 dias e o proprio maximo que a Binance
+            # documenta para banimento de IP.
+            raise ValueError(
+                "CRYPTO_SCANNER_BAN_MAX_COOLDOWN_SECONDS deve "
+                "ficar entre o cooldown padrao e 259200."
             )
 
         for name in (
