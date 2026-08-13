@@ -18,9 +18,10 @@ motivo, nunca um resultado otimista.
 from __future__ import annotations
 
 import asyncio
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from threading import Lock, RLock
-from typing import Any
+from typing import Any, AsyncContextManager, Callable
 
 from app.crypto_arbitrage.domain.errors import (
     CryptoArbitrageError,
@@ -58,12 +59,21 @@ class CryptoScannerService:
         pair: SymbolPair,
         quantity: str,
         enabled: bool = False,
+        cycle_context: (
+            Callable[[], AsyncContextManager[Any]] | None
+        ) = None,
     ) -> None:
         self.scanner = scanner
         self.sources = dict(sources)
         self.pair = pair
         self.quantity = quantity
         self.enabled = bool(enabled)
+
+        # Recursos que nao podem atravessar event loops — hoje o
+        # cliente httpx — sao abertos e fechados aqui, dentro do
+        # `asyncio.run` de cada ciclo. O servico nao sabe o que
+        # ha dentro; so garante o escopo.
+        self._cycle_context = cycle_context
 
         self._cycle_lock = Lock()
         self._state_lock = RLock()
@@ -152,16 +162,26 @@ class CryptoScannerService:
             self._state["last_status"] = "RUNNING"
 
         try:
-            books, errors = await self.collect_books(
-                now=started_at,
+            context = (
+                self._cycle_context()
+                if self._cycle_context is not None
+                else nullcontext()
             )
 
-            report = self.scanner.scan(
-                pair=self.pair,
-                quantity=self.quantity,
-                books=books,
-                now=started_at,
-            )
+            # Dentro do try de proposito: falhar ao abrir o
+            # recurso do ciclo conta como ciclo falho, nao como
+            # excecao escapando para o scheduler.
+            async with context:
+                books, errors = await self.collect_books(
+                    now=started_at,
+                )
+
+                report = self.scanner.scan(
+                    pair=self.pair,
+                    quantity=self.quantity,
+                    books=books,
+                    now=started_at,
+                )
         except Exception as exc:
             with self._state_lock:
                 self._state["failures"] += 1
