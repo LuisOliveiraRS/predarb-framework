@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 
 from fastapi import (
@@ -32,6 +33,20 @@ from app.auth.session_client import (
     SupabaseSessionTokens,
 )
 from app.core.settings import settings
+
+
+logger = logging.getLogger(__name__)
+
+
+_LOGIN_ERRORS = (
+    AuthConfigurationError,
+    AuthProviderError,
+    InactiveUserError,
+    InvalidAccessTokenError,
+    InvalidCredentialsError,
+    InvalidProfileError,
+    ProfileLookupError,
+)
 
 
 router = APIRouter(
@@ -141,7 +156,21 @@ def _safe_user_payload(
     }
 
 
-def _translate_auth_error(exc: Exception) -> HTTPException:
+def _translate_auth_error(
+    exc: Exception,
+    *,
+    stage: str,
+) -> HTTPException:
+    # O usuario final continua recebendo uma mensagem unica.
+    # O log preserva o tipo do erro e a etapa, que e o que
+    # separa "senha recusada" de "token reprovado na
+    # verificacao" — indistinguiveis pela interface.
+    logger.warning(
+        "Falha de autenticacao. stage=%s erro=%s",
+        stage,
+        type(exc).__name__,
+    )
+
     if isinstance(
         exc,
         (
@@ -187,28 +216,33 @@ async def login(
     payload: LoginRequest,
     response: Response,
 ):
+    # As duas etapas ficam em blocos separados apenas para
+    # que o log diga qual delas falhou. A resposta ao cliente
+    # e identica nas duas, por design.
     try:
         tokens = await get_session_client().password_login(
             email=payload.email,
             password=payload.password,
         )
 
+    except _LOGIN_ERRORS as exc:
+        raise _translate_auth_error(
+            exc,
+            stage="password_login",
+        ) from exc
+
+    try:
         user = await (
             auth_dependencies
             .get_auth_service()
             .authenticate(tokens.access_token)
         )
 
-    except (
-        AuthConfigurationError,
-        AuthProviderError,
-        InactiveUserError,
-        InvalidAccessTokenError,
-        InvalidCredentialsError,
-        InvalidProfileError,
-        ProfileLookupError,
-    ) as exc:
-        raise _translate_auth_error(exc) from exc
+    except _LOGIN_ERRORS as exc:
+        raise _translate_auth_error(
+            exc,
+            stage="access_token_verification",
+        ) from exc
 
     _set_session_cookies(response, tokens)
     return _safe_user_payload(user)
@@ -256,7 +290,10 @@ async def refresh_session(
         SessionRefreshError,
     ) as exc:
         _clear_session_cookies(response)
-        raise _translate_auth_error(exc) from exc
+        raise _translate_auth_error(
+            exc,
+            stage="refresh_session",
+        ) from exc
 
     _set_session_cookies(response, tokens)
     return _safe_user_payload(user)
