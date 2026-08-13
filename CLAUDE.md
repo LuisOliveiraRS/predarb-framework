@@ -10,7 +10,7 @@
 >
 > Em **12/08/2026** foram fechadas as três pendências sem fase: os dois defeitos de experiência de login da seção 4 e a exposição pública de `/docs`, `/redoc` e `/openapi.json`. Merjadas na `main` pelo commit `2ccfa3f` e implantadas no push seguinte.
 >
-> Em **13/08/2026** foi corrigido o defeito de event loop que a ativação do scanner cripto revelou, merjado pelo commit `54fd4e2`. Em seguida, o mesmo dia trouxe um segundo achado — a Binance baniu o IP compartilhado do Render com `HTTP 418` — e a resposta foi o **circuit breaker por venue**, ainda não merjado. São **1080 testes aprovados**, mais 11 de integração.
+> Em **13/08/2026** foi corrigido o defeito de event loop que a ativação do scanner cripto revelou, merjado pelo commit `54fd4e2`. Em seguida, o mesmo dia trouxe um segundo achado — a Binance baniu o IP compartilhado do Render com `HTTP 418` — e a resposta foi o **circuit breaker por venue**, merjado pelo commit `f3dc549`. São **1080 testes aprovados**, mais 11 de integração.
 
 ---
 
@@ -92,15 +92,14 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-feature/venue-circuit-breaker
+main
 ```
 
-Branch aberta em 13/08/2026 para o circuit breaker por venue, resposta ao banimento de IP da Binance. Ainda **não merjada**.
-
-Merges recentes na `main`, todos já implantados pelo push seguinte:
+Todas as branches de feature já foram merjadas. Merges recentes, todos implantados pelo push seguinte:
 
 - `feature/auth-ux-and-docs-hardening`, das três pendências sem fase — merge `2ccfa3f` em 12/08/2026;
-- `fix/crypto-scanner-event-loop`, da correção do event loop do coletor cripto — merge `54fd4e2` em 13/08/2026.
+- `fix/crypto-scanner-event-loop`, da correção do event loop do coletor cripto — merge `54fd4e2` em 13/08/2026;
+- `feature/venue-circuit-breaker`, do recuo diante do banimento de IP da Binance — merge `f3dc549` em 13/08/2026.
 
 Confira sempre com `git status --short --branch` antes de confiar neste campo: ele já ficou defasado **quatro** vezes — a mais recente descoberta em 05/08/2026, quando o documento ainda apontava `feature/phase-20d-crypto-dashboard` como branch atual e afirmava que a 20D não tinha merge nem deploy, um dia depois de ambos terem acontecido.
 
@@ -2513,9 +2512,7 @@ https://docs.stargate.finance/
 ```text
 Leia integralmente o arquivo CLAUDE.md na raiz do projeto antes de agir.
 
-Estamos em C:\predarb-framework. A main está sincronizada com origin/main,
-mas o trabalho corrente está em feature/venue-circuit-breaker, ainda não
-merjada.
+Estamos em C:\predarb-framework, branch main, sincronizada com origin/main.
 
 A Fase 20 está concluída em todos os quatro incrementos e inteira em
 produção: as Fases 18 a 20C desde 03/08/2026 e a 20D desde 04/08/2026.
@@ -2529,8 +2526,8 @@ de experiência de login da seção 4 e fechada a exposição pública de
 Em 13/08/2026 foi corrigido o defeito de event loop do coletor cripto,
 que a ativação revelou, merjado na main pelo commit 54fd4e2. No mesmo
 dia a Binance baniu o IP compartilhado do Render (HTTP 418) e a resposta
-foi o circuit breaker por venue, ainda não merjado. São 1080 testes
-aprovados.
+foi o circuit breaker por venue, merjado pelo commit f3dc549. São 1080
+testes aprovados.
 
 A Binance está fora de CRYPTO_SCANNER_VENUES em produção desde
 13/08/2026, como mitigação enquanto o banimento não expira. Reativar
