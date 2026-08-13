@@ -8,7 +8,7 @@
 >
 > A pendência de segurança da seção 4 foi **fechada em 02/08/2026**: a autenticação passou a ser exigida em produção.
 >
-> Em **12/08/2026** foram fechadas as três pendências sem fase: os dois defeitos de experiência de login da seção 4 e a exposição pública de `/docs`, `/redoc` e `/openapi.json`. O trabalho está na branch `feature/auth-ux-and-docs-hardening`, com 1027 testes aprovados, **ainda não merjada nem implantada**.
+> Em **12/08/2026** foram fechadas as três pendências sem fase: os dois defeitos de experiência de login da seção 4 e a exposição pública de `/docs`, `/redoc` e `/openapi.json`. Merjadas na `main` pelo commit `2ccfa3f` e implantadas no push seguinte, com 1027 testes aprovados.
 
 ---
 
@@ -90,10 +90,10 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-feature/auth-ux-and-docs-hardening
+main
 ```
 
-Branch aberta em 12/08/2026 para as três pendências sem fase da seção 23. Ainda **não merjada**. `main` está em `f794706`.
+Todas as branches de feature já foram merjadas. A `feature/auth-ux-and-docs-hardening`, das três pendências sem fase, entrou na `main` pelo merge `2ccfa3f` em 12/08/2026, e o push seguinte a implantou.
 
 Confira sempre com `git status --short --branch` antes de confiar neste campo: ele já ficou defasado **quatro** vezes — a mais recente descoberta em 05/08/2026, quando o documento ainda apontava `feature/phase-20d-crypto-dashboard` como branch atual e afirmava que a 20D não tinha merge nem deploy, um dia depois de ambos terem acontecido.
 
@@ -1137,7 +1137,7 @@ As asserções negativas são escopadas ao bloco cripto (`JS.split("const crypto
 
 ### Pendências sem fase — UX de login e exposição da API
 
-Implementada em 12/08/2026, na branch `feature/auth-ux-and-docs-hardening`. 997 testes antes, 1027 depois. Fecha as três pendências que a seção 23 listava sem fase atribuída e que já duravam dez dias.
+Implementada em 12/08/2026 na branch `feature/auth-ux-and-docs-hardening`, merjada na `main` pelo commit `2ccfa3f` no mesmo dia e implantada no push seguinte. 997 testes antes, 1027 depois. Fecha as três pendências que a seção 23 listava sem fase atribuída e que já duravam dez dias.
 
 ```text
 dashboard/static/js/auth.js       guarda de checkExistingSession
@@ -2410,9 +2410,7 @@ https://docs.stargate.finance/
 ```text
 Leia integralmente o arquivo CLAUDE.md na raiz do projeto antes de agir.
 
-Estamos em C:\predarb-framework. A branch main está sincronizada com
-origin/main, mas o trabalho corrente está em
-feature/auth-ux-and-docs-hardening, ainda não merjada.
+Estamos em C:\predarb-framework, branch main, sincronizada com origin/main.
 
 A Fase 20 está concluída em todos os quatro incrementos e inteira em
 produção: as Fases 18 a 20C desde 03/08/2026 e a 20D desde 04/08/2026.
@@ -2420,8 +2418,8 @@ O scanner cripto continua desligado em produção.
 
 Em 12/08/2026, fora de qualquer fase, foram corrigidos os dois defeitos
 de experiência de login da seção 4 e fechada a exposição pública de
-/docs, /redoc e /openapi.json. São 1027 testes aprovados, ainda não
-merjados nem implantados.
+/docs, /redoc e /openapi.json. São 1027 testes aprovados, merjados na
+main pelo commit 2ccfa3f e implantados.
 
 ATENÇÃO: o Render está com auto-deploy on commit no branch main. Um push
 para main é um deploy de produção. Não faça commit, push, merge, tag,
@@ -2435,18 +2433,17 @@ Primeiro:
 
 Não altere arquivos ainda.
 
-Depois decidiremos entre merjar a branch corrente, ligar o scanner cripto
-em produção com CRYPTO_SCANNER_ENABLED, ou seguir para a Fase 21
-(replay/backtesting).
+Depois decidiremos entre ligar o scanner cripto em produção com
+CRYPTO_SCANNER_ENABLED ou seguir para a Fase 21 (replay/backtesting).
 Nenhuma execução real deverá ser habilitada sem autorização explícita e sem
 cumprir o checklist definido no CLAUDE.md.
 
 Segue em aberto, sem fase atribuída: a decisão sobre trocar MONOTONIC por
 STRICT_INCREMENT na Bybit.
 
-Atenção ao merjar a branch corrente: ela desliga /docs por default. Se
-algum consumidor externo depender do /openapi.json, é preciso definir
-API_DOCS_ENABLED=true no Render antes do deploy.
+Nota: desde 12/08/2026 /docs, /redoc e /openapi.json respondem 404 em
+produção. É o default de API_DOCS_ENABLED. Se algum consumidor externo
+precisar do esquema, defina API_DOCS_ENABLED=true no Render.
 ```
 
 ---
