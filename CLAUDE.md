@@ -8,7 +8,9 @@
 >
 > A pendência de segurança da seção 4 foi **fechada em 02/08/2026**: a autenticação passou a ser exigida em produção.
 >
-> Em **12/08/2026** foram fechadas as três pendências sem fase: os dois defeitos de experiência de login da seção 4 e a exposição pública de `/docs`, `/redoc` e `/openapi.json`. Merjadas na `main` pelo commit `2ccfa3f` e implantadas no push seguinte, com 1027 testes aprovados.
+> Em **12/08/2026** foram fechadas as três pendências sem fase: os dois defeitos de experiência de login da seção 4 e a exposição pública de `/docs`, `/redoc` e `/openapi.json`. Merjadas na `main` pelo commit `2ccfa3f` e implantadas no push seguinte.
+>
+> Em **13/08/2026** foi corrigido o defeito de event loop que a ativação do scanner cripto revelou, merjado pelo commit `54fd4e2`. São **1039 testes aprovados**, mais 11 de integração.
 
 ---
 
@@ -90,12 +92,15 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-fix/crypto-scanner-event-loop
+main
 ```
 
-Branch aberta em 13/08/2026 para a correção do event loop do coletor cripto. Ainda **não merjada**.
+Todas as branches de feature já foram merjadas. As duas mais recentes:
 
-A `feature/auth-ux-and-docs-hardening`, das três pendências sem fase, entrou na `main` pelo merge `2ccfa3f` em 12/08/2026, e o push seguinte a implantou.
+- `feature/auth-ux-and-docs-hardening`, das três pendências sem fase — merge `2ccfa3f` em 12/08/2026;
+- `fix/crypto-scanner-event-loop`, da correção do event loop do coletor cripto — merge `54fd4e2` em 13/08/2026.
+
+O push seguinte a cada merge implantou.
 
 Confira sempre com `git status --short --branch` antes de confiar neste campo: ele já ficou defasado **quatro** vezes — a mais recente descoberta em 05/08/2026, quando o documento ainda apontava `feature/phase-20d-crypto-dashboard` como branch atual e afirmava que a 20D não tinha merge nem deploy, um dia depois de ambos terem acontecido.
 
@@ -2465,7 +2470,8 @@ de experiência de login da seção 4 e fechada a exposição pública de
 /docs, /redoc e /openapi.json, merjados na main pelo commit 2ccfa3f.
 
 Em 13/08/2026 foi corrigido o defeito de event loop do coletor cripto,
-que a ativação revelou. São 1039 testes aprovados.
+que a ativação revelou, merjado na main pelo commit 54fd4e2. São 1039
+testes aprovados.
 
 ATENÇÃO: o Render está com auto-deploy on commit no branch main. Um push
 para main é um deploy de produção. Não faça commit, push, merge, tag,
