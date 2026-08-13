@@ -77,10 +77,12 @@ async function loadConfig() {
 }
 
 async function checkExistingSession(config) {
-    if (
-        !config.enabled ||
-        !config.dashboard_required
-    ) {
+    // Somente o subsistema desligado dispensa o formulario.
+    // Com enabled=true e dashboard_required=false — a Etapa 1
+    // do rollout — o login precisa continuar acessivel, senao
+    // nao ha como validar credencial e MFA antes de fechar
+    // o acesso.
+    if (!config.enabled) {
         window.location.replace(
             config.after_login_path || "/dashboard"
         );
