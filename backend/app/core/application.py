@@ -363,12 +363,32 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
+    # Sem a flag ligada, as tres rotas de documentacao nao
+    # chegam a ser registradas. Nao basta protege-las: o
+    # /openapi.json descreve toda a superficie da API,
+    # inclusive as rotas autenticadas, e nao ha motivo para
+    # publica-la por default.
+    documentation_urls = (
+        {
+            "docs_url": "/docs",
+            "redoc_url": "/redoc",
+            "openapi_url": "/openapi.json",
+        }
+        if settings.API_DOCS_ENABLED
+        else {
+            "docs_url": None,
+            "redoc_url": None,
+            "openapi_url": None,
+        }
+    )
+
     app = FastAPI(
         title=settings.APP_NAME,
         description="Framework Open Plugin para Mercados Preditivos",
         version=settings.APP_VERSION,
         debug=settings.DEBUG,
         lifespan=lifespan,
+        **documentation_urls,
     )
 
     if settings.PUBLIC_CORS_ENABLED:
@@ -418,7 +438,11 @@ def create_app() -> FastAPI:
             "version": settings.APP_VERSION,
             "status": "running",
             "dashboard": "/dashboard",
-            "documentation": "/docs",
+            "documentation": (
+                "/docs"
+                if settings.API_DOCS_ENABLED
+                else None
+            ),
             "ai": {
                 "enabled": settings.AI_ENABLED,
                 "advisory_only": True,

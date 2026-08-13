@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any
 
@@ -13,6 +14,60 @@ from app.auth.errors import (
     SessionRefreshError,
 )
 from app.core.settings import Settings
+
+
+logger = logging.getLogger(__name__)
+
+
+def mask_email(email: str) -> str:
+    """Reduz o e-mail ao minimo que ainda identifica a tentativa."""
+    normalized = str(email or "").strip().lower()
+
+    if "@" not in normalized:
+        return "<invalido>"
+
+    local, _, domain = normalized.partition("@")
+
+    if not local or not domain:
+        return "<invalido>"
+
+    return f"{local[0]}***@{domain}"
+
+
+def _provider_error_context(
+    response: httpx.Response,
+) -> dict[str, object]:
+    """Extrai apenas os identificadores de erro do Supabase.
+
+    Nunca inclui corpo da requisicao, cabecalho, cookie ou
+    qualquer campo capaz de carregar senha ou token: somente
+    os rotulos que o proprio Supabase usa para classificar a
+    recusa.
+    """
+    context: dict[str, object] = {
+        "status_code": response.status_code,
+    }
+
+    try:
+        payload = response.json()
+    except ValueError:
+        return context
+
+    if not isinstance(payload, dict):
+        return context
+
+    for field in ("error", "error_code", "error_description"):
+        value = payload.get(field)
+
+        if isinstance(value, str) and value.strip():
+            context[field] = value.strip()[:120]
+
+    message = payload.get("msg")
+
+    if isinstance(message, str) and message.strip():
+        context["msg"] = message.strip()[:120]
+
+    return context
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,11 +115,29 @@ class SupabaseSessionClient:
         )
 
         if response.status_code in {400, 401, 403}:
+            # A mensagem ao usuario permanece generica de
+            # proposito; a causa real fica no log, que e o
+            # unico lugar onde distinguir "senha errada" de
+            # "apikey rejeitada" nao ajuda um atacante.
+            logger.warning(
+                "Login recusado pelo Supabase Auth. "
+                "stage=password_login email=%s contexto=%s",
+                mask_email(email),
+                _provider_error_context(response),
+            )
+
             raise InvalidCredentialsError(
                 "E-mail ou senha invalidos."
             )
 
         if response.status_code >= 400:
+            logger.error(
+                "Falha do Supabase Auth no login. "
+                "stage=password_login email=%s contexto=%s",
+                mask_email(email),
+                _provider_error_context(response),
+            )
+
             raise AuthProviderError(
                 "Falha temporaria no Supabase Auth."
             )
@@ -92,11 +165,23 @@ class SupabaseSessionClient:
         )
 
         if response.status_code in {400, 401, 403}:
+            logger.warning(
+                "Renovacao de sessao recusada pelo Supabase "
+                "Auth. stage=refresh_session contexto=%s",
+                _provider_error_context(response),
+            )
+
             raise SessionRefreshError(
                 "Sessao expirada ou revogada."
             )
 
         if response.status_code >= 400:
+            logger.error(
+                "Falha do Supabase Auth ao renovar a sessao. "
+                "stage=refresh_session contexto=%s",
+                _provider_error_context(response),
+            )
+
             raise AuthProviderError(
                 "Falha temporaria ao renovar a sessao."
             )

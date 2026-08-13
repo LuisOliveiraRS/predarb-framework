@@ -11,6 +11,12 @@ class Settings(BaseSettings):
     APP_VERSION: str = "0.1.0"
     DEBUG: bool = True
 
+    # Documentacao interativa da API.
+    # Default fail-closed: /docs, /redoc e /openapi.json
+    # expoem a superficie completa da API, incluindo rotas
+    # que exigem autenticacao para serem chamadas.
+    API_DOCS_ENABLED: bool = False
+
     # Fase 13B - autenticacao Supabase
     AUTH_ENABLED: bool = False
     AUTH_REQUIRED_FOR_DASHBOARD: bool = False
