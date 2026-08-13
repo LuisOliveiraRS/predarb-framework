@@ -10,7 +10,7 @@
 >
 > Em **12/08/2026** foram fechadas as três pendências sem fase: os dois defeitos de experiência de login da seção 4 e a exposição pública de `/docs`, `/redoc` e `/openapi.json`. Merjadas na `main` pelo commit `2ccfa3f` e implantadas no push seguinte.
 >
-> Em **13/08/2026** foi corrigido o defeito de event loop que a ativação do scanner cripto revelou, merjado pelo commit `54fd4e2`. São **1039 testes aprovados**, mais 11 de integração.
+> Em **13/08/2026** foi corrigido o defeito de event loop que a ativação do scanner cripto revelou, merjado pelo commit `54fd4e2`. Em seguida, o mesmo dia trouxe um segundo achado — a Binance baniu o IP compartilhado do Render com `HTTP 418` — e a resposta foi o **circuit breaker por venue**, ainda não merjado. São **1080 testes aprovados**, mais 11 de integração.
 
 ---
 
@@ -92,15 +92,15 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-main
+feature/venue-circuit-breaker
 ```
 
-Todas as branches de feature já foram merjadas. As duas mais recentes:
+Branch aberta em 13/08/2026 para o circuit breaker por venue, resposta ao banimento de IP da Binance. Ainda **não merjada**.
+
+Merges recentes na `main`, todos já implantados pelo push seguinte:
 
 - `feature/auth-ux-and-docs-hardening`, das três pendências sem fase — merge `2ccfa3f` em 12/08/2026;
 - `fix/crypto-scanner-event-loop`, da correção do event loop do coletor cripto — merge `54fd4e2` em 13/08/2026.
-
-O push seguinte a cada merge implantou.
 
 Confira sempre com `git status --short --branch` antes de confiar neste campo: ele já ficou defasado **quatro** vezes — a mais recente descoberta em 05/08/2026, quando o documento ainda apontava `feature/phase-20d-crypto-dashboard` como branch atual e afirmava que a 20D não tinha merge nem deploy, um dia depois de ambos terem acontecido.
 
@@ -137,7 +137,7 @@ O arquivo `CLAUDE_CODE_PROMPT_INICIAL.txt` permanece fora do versionamento: dupl
 ### Última validação completa
 
 ```text
-1039 passed, 11 deselected, 2 warnings in 68.45s    (13/08/2026)
+1080 passed, 11 deselected, 2 warnings in 293.07s   (13/08/2026)
 git diff --check: aprovado
 node --check auth.js: sintaxe aprovada
 node --check dashboard.js: sintaxe aprovada
@@ -146,7 +146,7 @@ varredura de segredos no diff: nenhum indício
 integração: 11 passed (10 de venue smoke + 1 de event loop)
 ```
 
-Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, e **1039** com os 12 da correção do event loop, em 13/08/2026. Mais 11 de integracao, fora da suite padrao.
+Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, e **1080** com os 41 do circuit breaker por venue, ambos em 13/08/2026. Mais 11 de integracao, fora da suite padrao.
 
 Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a máquina, não o código. Rodar em lotes contorna:
 
@@ -155,7 +155,7 @@ Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a
 Get-ChildItem tests\test_*.py | Sort-Object Name
 ```
 
-O total esperado é **1039**, com 11 deselected.
+O total esperado é **1080**, com 11 deselected.
 
 Esse número já esteve errado duas vezes, das duas por motivos diferentes. Até 05/08/2026 este parágrafo dizia 981, contradizendo o bloco de validação três parágrafos acima, que dizia 996. E o próprio 996 estava defasado: a suíte rodada em 05/08/2026 devolveu 997, porque o commit `5c4e89d` acrescentou um teste ao arquivo da 20D **depois** de o total ter sido registrado.
 
@@ -1066,7 +1066,11 @@ CRYPTO_SCANNER_TAKER_FEES=BINANCE:0.001,OKX:0.001,BYBIT:0.001
 CRYPTO_SCANNER_REQUEST_TIMEOUT_SECONDS=10
 CRYPTO_SCANNER_RATE_LIMIT_CAPACITY=10
 CRYPTO_SCANNER_RATE_LIMIT_REFILL_PER_SECOND=5
+CRYPTO_SCANNER_BAN_COOLDOWN_SECONDS=300
+CRYPTO_SCANNER_BAN_MAX_COOLDOWN_SECONDS=86400
 ```
+
+As duas últimas chegaram em 13/08/2026 com o circuit breaker por venue. Ver o segundo achado logo abaixo.
 
 Valores decimais ficam como `str` de propósito: o domínio cripto recusa `float` em valor financeiro.
 
@@ -1112,6 +1116,55 @@ Verificação após a correção, quatro ciclos reais consecutivos:
 ```text
 ciclo 1..4: venues=3  status=READY  erros=nenhum
 ```
+
+#### Segundo achado: a Binance baniu o IP do Render — 13/08/2026
+
+Com a correção acima em produção, o erro da Binance **mudou de natureza**, o que já é a prova de que o defeito anterior estava resolvido — a requisição passou a chegar à venue:
+
+```text
+⚠ BINANCE não respondeu: HTTP 418 em
+  https://api.binance.com/api/v3/depth
+```
+
+`418` não é rate limit. A [documentação oficial](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/limits) é explícita:
+
+> HTTP 418 return code is used when an IP has been auto-banned for continuing to send requests after receiving 429 codes.
+>
+> IP bans are tracked and scale in duration for repeat offenders, **from 2 minutes to 3 days**.
+>
+> A `Retry-After` header is sent with a 418 or 429 response [...] in the case of a 418, until the ban is over.
+
+**Não fomos nós.** O scanner faz uma requisição por minuto; um `depth` com `limit=50` pesa 2 num orçamento de 6000 por minuto — cerca de 0,03% da cota. É impossível ter disparado sequer um `429`, quanto mais o `418` que só vem depois de ignorá-los.
+
+**Também não é bloqueio geográfico**, que era a hipótese principal antes de ligar. Geo-restrição da Binance devolve `451`. O `418` prova que o IP alcança a venue e foi banido — o IP de saída do Render Free é compartilhado entre clientes, e o banimento foi herdado de terceiros.
+
+O defeito, então, não era o banimento: era o comportamento diante dele. O `418` caía no `TransportError` genérico e o coletor seguia batendo a cada 60 s — exatamente o "failing to back off" que a documentação diz que escala a punição até três dias.
+
+Vale registrar que a seção 19C1 previu isto textualmente: *"Ser bloqueado pela venue custa muito mais do que esperar localmente — costuma vir com banimento temporário de IP."* A previsão estava certa; o que faltava era o código honrar o recuo.
+
+**Correção: circuit breaker por venue**, em `crypto_arbitrage/risk/circuit_breaker.py` — primeiro módulo de `risk/`, previsto na seção 11.
+
+- `418` e `403` viram `VenueBannedError`, distinto de `RateLimitExceededError` (local e preventivo) e de `TransportError` (falha genérica). São três causas com três ações diferentes, e colapsá-las foi o que produziu o problema;
+- o `Retry-After` da resposta é lido e tem **prioridade sobre o default**: a venue sabe quanto falta e nós não. Só a forma em segundos é aceita — a forma com data HTTP exigiria confiar no relógio da resposta, e nenhuma venue suportada a usa;
+- venue com circuito aberto **não é sequer consultada** no ciclo seguinte;
+- um segundo banimento nunca **encurta** um bloqueio em vigor, só o estende;
+- o circuito fecha por sucesso comprovado, nunca por mero decurso de prazo;
+- bloqueio expirado some do mapa, para não vazar memória num processo de vida longa.
+
+A assimetria que orienta o módulo é a mesma da discussão sobre a Bybit: recuar demais custa alguns ciclos sem aquela venue, é visível no painel e se resolve sozinho; recuar de menos escala um banimento cujo custo cresce sozinho.
+
+Configuração acrescentada, ambas com validação fail-closed:
+
+```text
+CRYPTO_SCANNER_BAN_COOLDOWN_SECONDS=300        # faixa 30 a 86400
+CRYPTO_SCANNER_BAN_MAX_COOLDOWN_SECONDS=86400  # teto 259200 (3 dias)
+```
+
+O teto de 259200 é o próprio máximo que a Binance documenta para banimento de IP.
+
+**Consequência estratégica, que não se resolve em código.** Se o IP de saída do Render Free é compartilhado, ele pode ser banido de novo por terceiros a qualquer momento, e a Binance pode simplesmente não ser utilizável nessa hospedagem. O circuit breaker torna isso inofensivo em vez de destrutivo — mas não devolve a Binance. Reforça o que esta seção já registra sobre a hospedagem: quando houver instância que não hiberne e com IP dedicado, dois problemas somem juntos.
+
+Mitigação imediata adotada em 13/08/2026, enquanto o banimento não expira: `CRYPTO_SCANNER_VENUES=OKX,BYBIT` no Render. São duas venues, o mínimo que a validação de boot exige, e o scanner segue operante.
 
 #### O que falta
 
@@ -1530,6 +1583,8 @@ Inicialmente apenas rebalanceamento. Só avaliar arbitragem direta após medir t
 ## 11. Bounded context recomendado
 
 Não misturar arbitragem cripto com entidades de mercados preditivos.
+
+Estado real da árvore em 13/08/2026: `domain/`, `connectors/`, `market_data/`, `opportunities/` e `services/` estão implementados. De `risk/` existe apenas `circuit_breaker.py`, criado em resposta ao banimento de IP da Binance — ver seção 5. `execution/`, `dex/` e `persistence/` seguem sendo planejamento.
 
 ```text
 backend/app/crypto_arbitrage/
@@ -2458,7 +2513,9 @@ https://docs.stargate.finance/
 ```text
 Leia integralmente o arquivo CLAUDE.md na raiz do projeto antes de agir.
 
-Estamos em C:\predarb-framework, branch main, sincronizada com origin/main.
+Estamos em C:\predarb-framework. A main está sincronizada com origin/main,
+mas o trabalho corrente está em feature/venue-circuit-breaker, ainda não
+merjada.
 
 A Fase 20 está concluída em todos os quatro incrementos e inteira em
 produção: as Fases 18 a 20C desde 03/08/2026 e a 20D desde 04/08/2026.
@@ -2470,8 +2527,14 @@ de experiência de login da seção 4 e fechada a exposição pública de
 /docs, /redoc e /openapi.json, merjados na main pelo commit 2ccfa3f.
 
 Em 13/08/2026 foi corrigido o defeito de event loop do coletor cripto,
-que a ativação revelou, merjado na main pelo commit 54fd4e2. São 1039
-testes aprovados.
+que a ativação revelou, merjado na main pelo commit 54fd4e2. No mesmo
+dia a Binance baniu o IP compartilhado do Render (HTTP 418) e a resposta
+foi o circuit breaker por venue, ainda não merjado. São 1080 testes
+aprovados.
+
+A Binance está fora de CRYPTO_SCANNER_VENUES em produção desde
+13/08/2026, como mitigação enquanto o banimento não expira. Reativar
+depois de merjar o circuit breaker, para ver se o IP liberou.
 
 ATENÇÃO: o Render está com auto-deploy on commit no branch main. Um push
 para main é um deploy de produção. Não faça commit, push, merge, tag,
