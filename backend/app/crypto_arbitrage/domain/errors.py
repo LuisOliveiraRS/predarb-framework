@@ -81,6 +81,39 @@ class RateLimitExceededError(ConnectorError):
     """
 
 
+class VenueBannedError(ConnectorError):
+    """A venue baniu o IP de origem.
+
+    Distinto de `RateLimitExceededError`, que é local e
+    preventivo, e de `TransportError`, que é falha genérica.
+    Aqui a venue está respondendo normalmente e recusando por
+    política — insistir piora.
+
+    A Binance devolve `418` depois de ignorar `429`, e a
+    documentação registra que os banimentos escalam de 2 minutos
+    a 3 dias para reincidentes. `403` cobre a violação de WAF.
+    Quando a resposta traz `Retry-After`, ele é o prazo até o
+    banimento terminar, e é autoridade sobre qualquer default
+    nosso.
+
+    Observado em produção em 13/08/2026: o IP de saída do Render
+    Free é compartilhado, e o banimento foi herdado sem que este
+    projeto tivesse chegado perto de qualquer limite.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        venue_id: str = "",
+        retry_after_seconds: int | None = None,
+    ) -> None:
+        super().__init__(message)
+
+        self.venue_id = str(venue_id or "")
+        self.retry_after_seconds = retry_after_seconds
+
+
 class SynchronizationError(ConnectorError):
     """Não foi possível sincronizar o livro com a venue."""
 

@@ -52,6 +52,9 @@ from app.crypto_arbitrage.opportunities.cex_cex import (
 from app.crypto_arbitrage.opportunities.profitability import (
     CostModel,
 )
+from app.crypto_arbitrage.risk.circuit_breaker import (
+    VenueCircuitBreaker,
+)
 from app.crypto_arbitrage.services.book_source import (
     RestBookSource,
 )
@@ -241,6 +244,14 @@ def build_scanner_service(
         quantity=config.CRYPTO_SCANNER_QUANTITY,
         enabled=config.CRYPTO_SCANNER_ENABLED,
         cycle_context=transport.cycle,
+        circuit_breaker=VenueCircuitBreaker(
+            default_cooldown_seconds=(
+                config.CRYPTO_SCANNER_BAN_COOLDOWN_SECONDS
+            ),
+            maximum_cooldown_seconds=(
+                config.CRYPTO_SCANNER_BAN_MAX_COOLDOWN_SECONDS
+            ),
+        ),
     )
 
 

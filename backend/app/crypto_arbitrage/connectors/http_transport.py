@@ -34,6 +34,7 @@ import httpx
 from app.crypto_arbitrage.domain.errors import (
     RateLimitExceededError,
     TransportError,
+    VenueBannedError,
 )
 from app.crypto_arbitrage.market_data.metrics import (
     ConnectorMetrics,
@@ -41,6 +42,33 @@ from app.crypto_arbitrage.market_data.metrics import (
 from app.crypto_arbitrage.market_data.rate_limiter import (
     TokenBucketRateLimiter,
 )
+
+
+BAN_STATUS_CODES = frozenset({403, 418})
+
+
+def parse_retry_after(raw: Any) -> int | None:
+    """Lê o `Retry-After`, aceitando apenas a forma em segundos.
+
+    O cabeçalho também admite data HTTP, mas nenhuma das venues
+    suportadas usa essa forma, e interpretá-la exigiria confiar
+    no relógio da resposta. Valor ausente ou ilegível devolve
+    `None`, e quem chama aplica o próprio default — nunca zero,
+    que significaria "pode tentar de novo agora".
+    """
+
+    if raw is None:
+        return None
+
+    try:
+        seconds = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+
+    if seconds <= 0:
+        return None
+
+    return seconds
 
 
 class HttpxRestTransport:
@@ -126,6 +154,26 @@ class HttpxRestTransport:
             raise TransportError(
                 f"Falha de rede em {url}: {exc}"
             ) from exc
+
+        if response.status_code in BAN_STATUS_CODES:
+            # Banimento nao e falha generica: insistir escala a
+            # punicao. Ver VenueBannedError.
+            self._record_rate_limit()
+
+            retry_after = parse_retry_after(
+                response.headers.get("Retry-After"),
+            )
+
+            raise VenueBannedError(
+                f"A venue baniu este IP (HTTP "
+                f"{response.status_code}) em {url}."
+                + (
+                    f" Retry-After: {retry_after}s."
+                    if retry_after is not None
+                    else " Sem Retry-After na resposta."
+                ),
+                retry_after_seconds=retry_after,
+            )
 
         if response.status_code == 429:
             self._record_rate_limit()
