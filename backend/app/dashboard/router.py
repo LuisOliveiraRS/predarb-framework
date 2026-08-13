@@ -30,6 +30,7 @@ def _dashboard_response(request: Request):
             "title": "PredArb Enterprise Dashboard",
             "api_base": "/dashboard/api",
             "router_ws_path": "/ws/router",
+            "api_docs_enabled": settings.API_DOCS_ENABLED,
         },
     )
     response.headers["Cache-Control"] = "no-store, max-age=0"
