@@ -152,13 +152,6 @@ def build_scanner_service(
         config.CRYPTO_SCANNER_QUOTE_ASSET,
     )
 
-    http_client = client or httpx.AsyncClient(
-        timeout=float(
-            config.CRYPTO_SCANNER_REQUEST_TIMEOUT_SECONDS
-        ),
-        headers={"User-Agent": "predarb-scanner/1.0"},
-    )
-
     limiter = TokenBucketRateLimiter(
         capacity=str(
             config.CRYPTO_SCANNER_RATE_LIMIT_CAPACITY
@@ -169,10 +162,34 @@ def build_scanner_service(
         label="crypto_scanner",
     )
 
-    transport = HttpxRestTransport(
-        http_client,
-        rate_limiter=limiter,
-    )
+    if client is not None:
+        # Cliente injetado: quem injetou e o dono, e o
+        # transporte nunca o fecha.
+        transport = HttpxRestTransport(
+            client,
+            rate_limiter=limiter,
+        )
+    else:
+        # Sem injecao, o cliente nasce e morre dentro de cada
+        # ciclo. Um AsyncClient de vida longa nao sobrevive ao
+        # `asyncio.run` por ciclo do scheduler: o pool guarda
+        # conexoes presas ao loop anterior. Ver http_transport.
+        timeout = float(
+            config.CRYPTO_SCANNER_REQUEST_TIMEOUT_SECONDS
+        )
+
+        def client_factory() -> httpx.AsyncClient:
+            return httpx.AsyncClient(
+                timeout=timeout,
+                headers={
+                    "User-Agent": "predarb-scanner/1.0",
+                },
+            )
+
+        transport = HttpxRestTransport(
+            client_factory=client_factory,
+            rate_limiter=limiter,
+        )
 
     sources: dict[str, RestBookSource] = {}
     instrument_by_venue: dict[str, str] = {}
@@ -223,6 +240,7 @@ def build_scanner_service(
         pair=pair,
         quantity=config.CRYPTO_SCANNER_QUANTITY,
         enabled=config.CRYPTO_SCANNER_ENABLED,
+        cycle_context=transport.cycle,
     )
 
 

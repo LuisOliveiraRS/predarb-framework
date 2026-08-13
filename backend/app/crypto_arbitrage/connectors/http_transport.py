@@ -1,9 +1,23 @@
 """Transporte REST somente de leitura, sobre httpx.
 
-O cliente `httpx.AsyncClient` é injetado, nunca criado aqui. Quem
-constrói o cliente decide timeout, proxy e limites de conexão, e
-os testes injetam `httpx.MockTransport` para exercitar o caminho
-real de parsing sem tocar a rede.
+Duas formas de uso, e a diferença entre elas importa:
+
+- **cliente injetado** — quem constrói decide timeout, proxy e
+  limites de conexão, e é dono do ciclo de vida. O transporte
+  jamais o fecha. É como os testes injetam `httpx.MockTransport`
+  para exercitar o parsing sem tocar a rede;
+- **fábrica de cliente** — o transporte cria um cliente por
+  ciclo, dentro de `cycle()`, e o fecha ao sair.
+
+A segunda forma existe porque um `httpx.AsyncClient` **não pode
+atravessar event loops**. O pool guarda conexões keep-alive
+presas ao loop que as abriu; num job de scheduler, onde cada
+ciclo roda seu próprio `asyncio.run`, reutilizar o cliente faz a
+requisição seguinte morrer com `RuntimeError: Event loop is
+closed`. O efeito é intermitente — a falha descarta a conexão
+morta e o ciclo seguinte reabre — o que o torna fácil de
+confundir com instabilidade da venue. Foi o que aconteceu ao
+ligar o scanner em produção em 12/08/2026.
 
 Este transporte não conhece credencial. Conectores públicos não
 devem ter como assinar requisição, conforme a invariante 8 da
@@ -12,7 +26,8 @@ seção 8 do CLAUDE.md.
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from contextlib import asynccontextmanager
+from typing import Any, AsyncIterator, Callable, Mapping
 
 import httpx
 
@@ -33,14 +48,64 @@ class HttpxRestTransport:
 
     def __init__(
         self,
-        client: httpx.AsyncClient,
+        client: httpx.AsyncClient | None = None,
         *,
+        client_factory: (
+            Callable[[], httpx.AsyncClient] | None
+        ) = None,
         rate_limiter: TokenBucketRateLimiter | None = None,
         metrics: ConnectorMetrics | None = None,
     ) -> None:
+        if client is None and client_factory is None:
+            raise TransportError(
+                "HttpxRestTransport exige um cliente injetado "
+                "ou uma fábrica de cliente."
+            )
+
         self._client = client
+        self._client_factory = client_factory
+        self._cycle_client: httpx.AsyncClient | None = None
         self._rate_limiter = rate_limiter
         self._metrics = metrics
+
+    @asynccontextmanager
+    async def cycle(self) -> AsyncIterator["HttpxRestTransport"]:
+        """Delimita a vida do cliente a um único event loop.
+
+        Com cliente injetado é um no-op: fechar um cliente de
+        que não somos donos quebraria quem o injetou.
+        """
+
+        if self._client is not None:
+            yield self
+            return
+
+        assert self._client_factory is not None
+
+        self._cycle_client = self._client_factory()
+
+        try:
+            yield self
+        finally:
+            client = self._cycle_client
+            self._cycle_client = None
+
+            if client is not None:
+                await client.aclose()
+
+    @property
+    def _active_client(self) -> httpx.AsyncClient:
+        client = self._client or self._cycle_client
+
+        if client is None:
+            # Falhar aqui e melhor que criar um cliente avulso:
+            # ele nasceria fora do ciclo e ninguem o fecharia.
+            raise TransportError(
+                "Transporte usado fora de cycle(): não há "
+                "cliente ativo."
+            )
+
+        return client
 
     async def get_json(
         self,
@@ -51,7 +116,7 @@ class HttpxRestTransport:
         self._check_rate_limit()
 
         try:
-            response = await self._client.get(
+            response = await self._active_client.get(
                 url,
                 params=dict(params) if params else None,
             )
