@@ -2,9 +2,9 @@
 
 > Coloque este arquivo na raiz de `C:\predarb-framework` para servir como contexto principal do Claude Code no VSCode.
 >
-> Data do contexto: 12/08/2026.
+> Data do contexto: 13/08/2026.
 >
-> Estado: a Fase 20 está **inteira em produção**, nos quatro incrementos. As Fases 18 a 20C chegaram lá em **03/08/2026**, no push que sincronizou `main` com `origin/main`; a 20D foi merjada na `main` em **04/08/2026** pelo commit `b6b5002` e o push subsequente a implantou. O coletor cripto tem job de scheduler e API, **ambos desligados por default e desligados em produção**.
+> Estado: a Fase 20 está **inteira em produção**, nos quatro incrementos. As Fases 18 a 20C chegaram lá em **03/08/2026**, no push que sincronizou `main` com `origin/main`; a 20D foi merjada na `main` em **04/08/2026** pelo commit `b6b5002` e o push subsequente a implantou. O coletor cripto tem job de scheduler e API, **desligados por default e ligados em produção desde 12/08/2026**. Continua Paper e somente leitura: nenhuma flag de execução foi tocada.
 >
 > A pendência de segurança da seção 4 foi **fechada em 02/08/2026**: a autenticação passou a ser exigida em produção.
 >
@@ -90,10 +90,12 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-main
+fix/crypto-scanner-event-loop
 ```
 
-Todas as branches de feature já foram merjadas. A `feature/auth-ux-and-docs-hardening`, das três pendências sem fase, entrou na `main` pelo merge `2ccfa3f` em 12/08/2026, e o push seguinte a implantou.
+Branch aberta em 13/08/2026 para a correção do event loop do coletor cripto. Ainda **não merjada**.
+
+A `feature/auth-ux-and-docs-hardening`, das três pendências sem fase, entrou na `main` pelo merge `2ccfa3f` em 12/08/2026, e o push seguinte a implantou.
 
 Confira sempre com `git status --short --branch` antes de confiar neste campo: ele já ficou defasado **quatro** vezes — a mais recente descoberta em 05/08/2026, quando o documento ainda apontava `feature/phase-20d-crypto-dashboard` como branch atual e afirmava que a 20D não tinha merge nem deploy, um dia depois de ambos terem acontecido.
 
@@ -130,15 +132,16 @@ O arquivo `CLAUDE_CODE_PROMPT_INICIAL.txt` permanece fora do versionamento: dupl
 ### Última validação completa
 
 ```text
-1027 passed, 10 deselected, 2 warnings in 151.60s   (12/08/2026)
+1039 passed, 11 deselected, 2 warnings in 68.45s    (13/08/2026)
 git diff --check: aprovado
 node --check auth.js: sintaxe aprovada
 node --check dashboard.js: sintaxe aprovada
 auditoria de flags financeiras: nenhuma ocorrência True em app/
 varredura de segredos no diff: nenhum indício
+integração: 11 passed (10 de venue smoke + 1 de event loop)
 ```
 
-Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, e **1027** com os 30 testes das pendências sem fase de 12/08/2026. Mais 10 de integracao, fora da suite padrao.
+Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, e **1039** com os 12 da correção do event loop, em 13/08/2026. Mais 11 de integracao, fora da suite padrao.
 
 Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a máquina, não o código. Rodar em lotes contorna:
 
@@ -147,7 +150,7 @@ Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a
 Get-ChildItem tests\test_*.py | Sort-Object Name
 ```
 
-O total esperado é **1027**, com 10 deselected.
+O total esperado é **1039**, com 11 deselected.
 
 Esse número já esteve errado duas vezes, das duas por motivos diferentes. Até 05/08/2026 este parágrafo dizia 981, contradizendo o bloco de validação três parágrafos acima, que dizia 996. E o próprio 996 estava defasado: a suíte rodada em 05/08/2026 devolveu 997, porque o commit `5c4e89d` acrescentou um teste ao arquivo da 20D **depois** de o total ter sido registrado.
 
@@ -238,7 +241,7 @@ GET /static/js/dashboard.js    200  44 KB, contem cryptoScannerState
 flags financeiras              todas false, read_only=true
 ```
 
-O scanner cripto continua desligado: `CRYPTO_SCANNER_ENABLED` segue indefinido no ambiente.
+O scanner cripto estava desligado nessa data. Foi **ligado em 12/08/2026** com `CRYPTO_SCANNER_ENABLED=true` definido no painel do Render — ver o bloco da Fase 20B na seção 5, incluindo o defeito de event loop que a ativação revelou.
 
 #### O serviço hiberna, e o primeiro acesso falha com `503`
 
@@ -1065,6 +1068,45 @@ Valores decimais ficam como `str` de propósito: o domínio cripto recusa `float
 Validações fail-closed no boot: intervalo 30–3600; profundidade 1–500; idade de book 100–600000 ms; ratios 0–0.25; ROI 0–1; taxas 0–0.25; base e quote diferentes; e, com o scanner ligado, ao menos **duas** venues (arbitragem espacial compara venues) e taxa configurada para **todas** elas.
 
 O job só é registrado quando `SCHEDULER_ENABLED` e `CRYPTO_SCANNER_ENABLED` são verdadeiros.
+
+#### Defeito encontrado ao ligar em produção — corrigido em 13/08/2026
+
+O scanner foi ligado em produção em 12/08/2026 e o painel mostrou, já no terceiro ciclo:
+
+```text
+Ciclos 3   Falhas 0   Venues coletadas 2   Último estado READY
+⚠ BINANCE não respondeu: Event loop is closed
+```
+
+`Event loop is closed` é erro de asyncio, não resposta de venue. Não era bloqueio geográfico — a hipótese principal antes de ligar, já que Render Free roda nos EUA e a Binance recusa IP norte-americano com `451`.
+
+**Causa.** `run_task` executa `asyncio.run(...)` por ciclo, criando e destruindo um event loop a cada vez. O `httpx.AsyncClient`, porém, era criado uma única vez em `build_scanner_service` e vivia no singleton `_service`. O pool do httpx guarda conexões keep-alive **presas ao loop que as abriu**, e a requisição do ciclo seguinte morria ao reutilizá-las.
+
+O padrão medido, com um cliente único e três `asyncio.run` sucessivos:
+
+```text
+ciclo 1: HTTP 200
+ciclo 2: RuntimeError: Event loop is closed
+ciclo 3: HTTP 200
+```
+
+A intermitência é o que torna isso perigoso: a falha descarta a conexão morta, o ciclo seguinte reabre, e o sintoma se parece com instabilidade da venue. Só uma venue aparecia errada por ciclo porque cada host tem seu próprio ritmo de keep-alive — não havia nada de especial na Binance.
+
+**Correção.** O cliente passou a nascer e morrer dentro de cada ciclo:
+
+- `HttpxRestTransport` aceita `client` **ou** `client_factory`. Com fábrica, `cycle()` cria o cliente ao entrar e o fecha ao sair, inclusive quando o corpo levanta exceção. Com cliente injetado, `cycle()` é no-op — fechar um cliente de que não se é dono quebraria quem injetou, e é assim que os testes usam `MockTransport`;
+- usar o transporte fora de `cycle()`, em modo fábrica, levanta `TransportError`. Criar um cliente avulso ali seria pior: ninguém o fecharia;
+- `CryptoScannerService` recebe um `cycle_context` opcional e o abre dentro do `try` do ciclo. O serviço não sabe o que há dentro — só garante o escopo — então continua ignorante de `httpx`. Falha ao abrir o recurso conta como ciclo falho, não como exceção escapando para o scheduler.
+
+**Por que a Fase 20B não pegou.** Os 26 testes daquela fase usam `httpx.MockTransport`, que não tem pool de conexões keep-alive. Nenhum teste sem rede pegaria isto. O teste de regressão que pega está marcado `integration`: roda dois ciclos reais seguidos e exige que nenhum erro de venue contenha `Event loop is closed`.
+
+Lição generalizável, e que vale para as fases 26 e 27: **objeto de rede assíncrono guardado em singleton é suspeito sempre que o consumidor for job de scheduler.** A seção 28 já proibia compartilhar `asyncio.Lock` entre loops; o cliente HTTP tem exatamente o mesmo problema e não estava escrito em lugar nenhum. Agora está.
+
+Verificação após a correção, quatro ciclos reais consecutivos:
+
+```text
+ciclo 1..4: venues=3  status=READY  erros=nenhum
+```
 
 #### O que falta
 
@@ -2075,7 +2117,7 @@ Dividida em quatro incrementos, todos implementados. Detalhes na seção 5.
 - **20C** API autenticada;
 - **20D** painel no dashboard.
 
-Nenhuma ordem real. As Fases 20A a 20C estão em produção desde 03/08/2026 e a 20D desde 04/08/2026, com o coletor cripto desligado.
+Nenhuma ordem real. As Fases 20A a 20C estão em produção desde 03/08/2026 e a 20D desde 04/08/2026. O coletor cripto ficou desligado até **12/08/2026**, quando `CRYPTO_SCANNER_ENABLED=true` foi definido no Render. Continua Paper e somente leitura: ligar o coletor não habilita execução nenhuma.
 
 ### Fase 21 — replay/backtesting
 
@@ -2323,6 +2365,7 @@ Nunca usar `float` para preço, quantidade, taxa, PnL ou saldo.
 - async para rede;
 - locks compatíveis;
 - não compartilhar `asyncio.Lock` entre loops;
+- **nem cliente HTTP assíncrono.** `httpx.AsyncClient` guarda conexões keep-alive presas ao loop que as abriu. Em job de scheduler, onde cada ciclo roda seu próprio `asyncio.run`, um cliente de vida longa falha intermitentemente com `RuntimeError: Event loop is closed`. Vale para qualquer objeto de rede assíncrono guardado em singleton. Ver o defeito da Fase 20B na seção 5;
 - single-flight protegido;
 - filas bounded/backpressure;
 - timeout/cancelamento seguro.
@@ -2414,12 +2457,15 @@ Estamos em C:\predarb-framework, branch main, sincronizada com origin/main.
 
 A Fase 20 está concluída em todos os quatro incrementos e inteira em
 produção: as Fases 18 a 20C desde 03/08/2026 e a 20D desde 04/08/2026.
-O scanner cripto continua desligado em produção.
+O scanner cripto foi ligado em produção em 12/08/2026 e continua Paper e
+somente leitura.
 
 Em 12/08/2026, fora de qualquer fase, foram corrigidos os dois defeitos
 de experiência de login da seção 4 e fechada a exposição pública de
-/docs, /redoc e /openapi.json. São 1027 testes aprovados, merjados na
-main pelo commit 2ccfa3f e implantados.
+/docs, /redoc e /openapi.json, merjados na main pelo commit 2ccfa3f.
+
+Em 13/08/2026 foi corrigido o defeito de event loop do coletor cripto,
+que a ativação revelou. São 1039 testes aprovados.
 
 ATENÇÃO: o Render está com auto-deploy on commit no branch main. Um push
 para main é um deploy de produção. Não faça commit, push, merge, tag,
@@ -2433,8 +2479,8 @@ Primeiro:
 
 Não altere arquivos ainda.
 
-Depois decidiremos entre ligar o scanner cripto em produção com
-CRYPTO_SCANNER_ENABLED ou seguir para a Fase 21 (replay/backtesting).
+Depois decidiremos os próximos passos, provavelmente a Fase 21
+(replay/backtesting).
 Nenhuma execução real deverá ser habilitada sem autorização explícita e sem
 cumprir o checklist definido no CLAUDE.md.
 
