@@ -2,11 +2,13 @@
 
 > Coloque este arquivo na raiz de `C:\predarb-framework` para servir como contexto principal do Claude Code no VSCode.
 >
-> Data do contexto: 05/08/2026.
+> Data do contexto: 12/08/2026.
 >
 > Estado: a Fase 20 está **inteira em produção**, nos quatro incrementos. As Fases 18 a 20C chegaram lá em **03/08/2026**, no push que sincronizou `main` com `origin/main`; a 20D foi merjada na `main` em **04/08/2026** pelo commit `b6b5002` e o push subsequente a implantou. O coletor cripto tem job de scheduler e API, **ambos desligados por default e desligados em produção**.
 >
-> A pendência de segurança da seção 4 foi **fechada em 02/08/2026**: a autenticação passou a ser exigida em produção. Ver seção 4 para o estado atual e para os defeitos conhecidos da experiência de login.
+> A pendência de segurança da seção 4 foi **fechada em 02/08/2026**: a autenticação passou a ser exigida em produção.
+>
+> Em **12/08/2026** foram fechadas as três pendências sem fase: os dois defeitos de experiência de login da seção 4 e a exposição pública de `/docs`, `/redoc` e `/openapi.json`. O trabalho está na branch `feature/auth-ux-and-docs-hardening`, com 1027 testes aprovados, **ainda não merjada nem implantada**.
 
 ---
 
@@ -88,14 +90,16 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-main
+feature/auth-ux-and-docs-hardening
 ```
 
-Todas as branches de feature já foram merjadas. Confira sempre com `git status --short --branch` antes de confiar neste campo: ele já ficou defasado **quatro** vezes — a mais recente descoberta em 05/08/2026, quando o documento ainda apontava `feature/phase-20d-crypto-dashboard` como branch atual e afirmava que a 20D não tinha merge nem deploy, um dia depois de ambos terem acontecido.
+Branch aberta em 12/08/2026 para as três pendências sem fase da seção 23. Ainda **não merjada**. `main` está em `f794706`.
 
-**`main` e `origin/main` estão sincronizados desde 03/08/2026**, e continuavam em 05/08/2026 (`git rev-list --left-right --count` devolveu `0 0`). Antes de 03/08 a `main` acumulava dois commits locais da Fase 20C, e o repositório remoto ficava atrás do que a seção 5 descrevia como pronto.
+Confira sempre com `git status --short --branch` antes de confiar neste campo: ele já ficou defasado **quatro** vezes — a mais recente descoberta em 05/08/2026, quando o documento ainda apontava `feature/phase-20d-crypto-dashboard` como branch atual e afirmava que a 20D não tinha merge nem deploy, um dia depois de ambos terem acontecido.
 
-Lição que já se repetiu: **um merge na `main` só está terminado quando este documento é atualizado no mesmo movimento.** Como o push é deploy, o intervalo entre merjar e documentar é uma janela em que produção e documentação discordam, e quem abrir a próxima sessão parte da versão errada.
+**`main` e `origin/main` estão sincronizados desde 12/08/2026.** Ficaram divergentes entre 05/08 e 12/08: os dois commits de documentação `6a8dc6a` e `f794706` — justamente os que corrigiam o total de testes e registravam a 20D — foram criados em 05/08 e nunca empurrados. Quem clonasse `origin/main` naquela semana lia a versão anterior, com o total errado e a 20D descrita como não merjada. Empurrados em 12/08/2026 com autorização explícita.
+
+Lição que já se repetiu, agora nos dois sentidos: **um merge na `main` só está terminado quando este documento é atualizado no mesmo movimento — e o commit que atualiza o documento só está terminado quando sobe.** Como o push é deploy, o intervalo entre merjar e documentar é uma janela em que produção e documentação discordam, e quem abrir a próxima sessão parte da versão errada. Corrigir o documento localmente e não empurrar produz exatamente o mesmo efeito.
 
 ### Base conhecida
 
@@ -126,14 +130,15 @@ O arquivo `CLAUDE_CODE_PROMPT_INICIAL.txt` permanece fora do versionamento: dupl
 ### Última validação completa
 
 ```text
-997 passed, 10 deselected, 2 warnings in 157.59s   (05/08/2026)
+1027 passed, 10 deselected, 2 warnings in 151.60s   (12/08/2026)
 git diff --check: aprovado
+node --check auth.js: sintaxe aprovada
 node --check dashboard.js: sintaxe aprovada
 auditoria de flags financeiras: nenhuma ocorrência True em app/
 varredura de segredos no diff: nenhum indício
 ```
 
-Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D e **997** com o teste de cache-busting que veio logo atrás, no commit `5c4e89d`. Mais 10 de integracao, fora da suite padrao.
+Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, e **1027** com os 30 testes das pendências sem fase de 12/08/2026. Mais 10 de integracao, fora da suite padrao.
 
 Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a máquina, não o código. Rodar em lotes contorna:
 
@@ -142,7 +147,7 @@ Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a
 Get-ChildItem tests\test_*.py | Sort-Object Name
 ```
 
-O total esperado é **997**, com 10 deselected.
+O total esperado é **1027**, com 10 deselected.
 
 Esse número já esteve errado duas vezes, das duas por motivos diferentes. Até 05/08/2026 este parágrafo dizia 981, contradizendo o bloco de validação três parágrafos acima, que dizia 996. E o próprio 996 estava defasado: a suíte rodada em 05/08/2026 devolveu 997, porque o commit `5c4e89d` acrescentou um teste ao arquivo da 20D **depois** de o total ter sido registrado.
 
@@ -323,9 +328,11 @@ Não há risco de deadlock de inscrição. `mfa_router.py:18` usa `require_authe
 
 O frontend também cobre o caso: `session.js:196` detecta sessão sem MFA e redireciona para `/mfa` em vez de morrer num 403.
 
-### Defeitos conhecidos da experiência de autenticação
+### Defeitos conhecidos da experiência de autenticação — CORRIGIDOS em 12/08/2026
 
-Levantados em 02/08/2026 durante a ativação. Ambos são de código, não de configuração, e **não estão corrigidos**.
+Levantados em 02/08/2026 durante a ativação. Ambos eram de código, não de configuração, e ficaram sete dias em aberto sem fase atribuída. Corrigidos em 12/08/2026 na branch `feature/auth-ux-and-docs-hardening`, junto do fechamento de `/docs`.
+
+O diagnóstico original fica registrado abaixo, com a correção anotada em cada um: o raciocínio que levou ao defeito é mais útil que o commit que o apagou.
 
 #### 1. A Etapa 1 do rollout em duas etapas é inexecutável
 
@@ -348,7 +355,9 @@ Com `enabled=true` e `dashboard_required=false` — exatamente o estado intermed
 
 Isso invalida o propósito da Etapa 1, que era validar credenciais e MFA antes de fechar o acesso. Na prática o rollout precisa ir direto ao estado final, porque é `dashboard_required=true` que destrava o formulário. O risco disso é baixo e reversível: o rollback é uma variável de ambiente.
 
-Correção sugerida: só redirecionar quando `!config.enabled`, ou quando já existir sessão válida.
+**Corrigido em 12/08/2026.** A guarda passou a testar apenas `!config.enabled`; `dashboard_required` saiu da condição. Com `enabled=true` e `dashboard_required=false` a página segue para `/auth/me`: sessão válida ainda redireciona (e ainda desvia para `/mfa` quando falta AAL2), sessão ausente renderiza o formulário. A Etapa 1 passou a ser executável, e o rollout em duas etapas voltou a fazer sentido.
+
+O teste que trava isso compara **código com código**: a asserção `"dashboard_required" not in guard` roda sobre o bloco com as linhas de comentário removidas, porque o comentário que explica a correção cita justamente o termo proibido. Sem esse filtro o teste falha por causa da própria documentação — foi o que aconteceu na primeira execução.
 
 #### 2. Uma única mensagem para causas distintas
 
@@ -370,7 +379,18 @@ Ou seja, a mesma frase na tela pode significar:
 
 O login tem duas etapas internas (`router.py:190-200`): `password_login` e, em seguida, `authenticate(access_token)`. As duas falham com texto idêntico, o que torna impossível distinguir "senha errada" de "token rejeitado" pela interface.
 
-Correção sugerida: manter a mensagem genérica para o usuário final, mas registrar a causa real em log estruturado, sem vazar credencial.
+**Corrigido em 12/08/2026**, pelo caminho previsto: a mensagem ao usuário continua idêntica — deliberadamente, porque distinguir "senha errada" de "e-mail inexistente" na tela ajuda quem enumera contas — e a causa real passou a ir para o log.
+
+O que ficou registrado:
+
+- `session_client.py` loga o `status_code` e os rótulos de erro do próprio Supabase (`error`, `error_code`, `error_description`, `msg`), truncados em 120 caracteres. `_provider_error_context` lê uma **lista fixa** de campos, então um corpo de resposta que traga `password` ou `access_token` não é copiado para o log por acidente. Há teste com esses dois campos no payload provando que não aparecem;
+- o e-mail entra mascarado por `mask_email`, no formato `o***@predarb.com`. Identifica a tentativa sem publicar o endereço;
+- `_translate_auth_error` passou a receber `stage` e a logar o **tipo** da exceção. As três que colapsavam na mesma resposta — `InvalidCredentialsError`, `InvalidAccessTokenError` e `SessionRefreshError` — continuam devolvendo `401` com o mesmo texto, mas agora saem separadas no log;
+- `login()` foi partido em dois `try`, com os estágios `password_login` e `access_token_verification`. É a divisão que a técnica do `last_sign_in_at` fazia manualmente: agora o log responde direto qual das duas etapas falhou, sem consultar o banco.
+
+Os estágios em uso são `password_login`, `access_token_verification` e `refresh_session`.
+
+Isso não torna a técnica do `last_sign_in_at` obsoleta — ela continua útil quando não se tem acesso ao log do Render, e continua com a ressalva de que magic link e link de recuperação também avançam o campo.
 
 Técnica de diagnóstico que funcionou, para reuso futuro: comparar `auth.users.last_sign_in_at` antes e depois da tentativa de login. Esse campo só avança quando a **primeira** etapa tem sucesso, o que divide o problema exatamente ao meio. Atenção, porém: login por magic link ou por link de recuperação também atualiza o campo, então a comparação precisa ser antes/depois da tentativa específica que se quer investigar.
 
@@ -1114,6 +1134,44 @@ Cuidado para o futuro: `dashboard.js` **é UTF-8 válido e sem BOM**, e acentos 
 A suíte não roda JS, então o contrato do front é verificado sobre o próprio fonte, como nas fases 12B, 14, 15 e 17. É rasteiro de propósito: pega remoção acidental de `id`, troca de endpoint e regressão de encoding, que são os defeitos que de fato ocorreram aqui. Para sintaxe, `node --check` cobre o que os testes não cobrem.
 
 As asserções negativas são escopadas ao bloco cripto (`JS.split("const cryptoScannerState")[-1]`) para que um `POST` legítimo em outro painel não quebre esta fase.
+
+### Pendências sem fase — UX de login e exposição da API
+
+Implementada em 12/08/2026, na branch `feature/auth-ux-and-docs-hardening`. 997 testes antes, 1027 depois. Fecha as três pendências que a seção 23 listava sem fase atribuída e que já duravam dez dias.
+
+```text
+dashboard/static/js/auth.js       guarda de checkExistingSession
+auth/session_client.py            +mask_email, +_provider_error_context, logs
+auth/router.py                    +stage no _translate_auth_error, login em 2 try
+core/settings.py                  +API_DOCS_ENABLED
+core/application.py               docs_url/redoc_url/openapi_url condicionais
+dashboard/router.py               +api_docs_enabled no contexto do template
+dashboard/templates/dashboard.html  link "API Docs" sob {% if %}
+tests/test_auth_ux_and_docs_hardening.py   +30 testes
+```
+
+Os dois defeitos de login estão detalhados na seção 4, onde o diagnóstico original já morava. O que vale registrar aqui é a decisão sobre `/docs`.
+
+#### `/docs` não foi protegido — foi retirado do registro
+
+A alternativa óbvia era exigir `require_dashboard_user` nas três rotas, como fez a 20C. Foi descartada: uma rota protegida responde `401`, e `401` confirma que ela existe. O `/openapi.json` descreve a superfície inteira da API — os 169 KB incluem as rotas cripto que exigem autenticação para serem *chamadas*, mas não para serem *descobertas*. Fechar a chamada e deixar o catálogo aberto resolve metade do problema.
+
+Com `API_DOCS_ENABLED=false`, `docs_url`, `redoc_url` e `openapi_url` recebem `None` no construtor do `FastAPI` e as três rotas **não chegam a ser registradas**. A resposta é `404`, indistinguível de rota inexistente. Há teste exigindo `404` e não `401`, justamente para que ninguém "melhore" isso trocando por autenticação depois.
+
+**O default é `false`, inclusive em DEBUG.** Não há gate por `DEBUG` como no health interno da 12A: quem quiser `/docs` no ambiente local precisa pôr `API_DOCS_ENABLED=true` no `.env`. Duas razões — o default de um campo é o que protege quem esquece de configurar, e separar a flag de `DEBUG` permite abrir a documentação num ambiente de homologação sem ligar `DEBUG` junto, que afrouxaria HTTPS e health interno.
+
+#### Duas pontas que a mudança arrastou
+
+Fechar a rota deixaria dois lugares apontando para um `404`:
+
+- `GET /` anunciava `"documentation": "/docs"` incondicionalmente. Agora devolve `None` quando a flag está desligada;
+- o dashboard tinha um link fixo "API Docs" na navegação lateral. O template recebeu `api_docs_enabled` no contexto e o link vive sob `{% if %}`.
+
+São o tipo de ponta solta que só aparece clicando. Cada uma tem teste nos dois estados da flag.
+
+#### `app.openapi()` continua funcionando
+
+Só a **rota HTTP** foi removida; o método que monta o esquema em memória não foi tocado. `test_shadow_execution_runtime.py` chama `app.openapi()` para inspecionar rotas e continua passando. Há teste específico fixando isso, porque a confusão entre as duas coisas é o erro provável de quem revisitar o assunto.
 
 ---
 
@@ -1969,9 +2027,11 @@ Merge `823d84f`, tag `phase-17-background-radar-collector`, implantada e validad
 Ficou de fora, por ser independente desta fase:
 
 - ligar a exigência de autenticação em produção (seção 4) — **feito em 02/08/2026**;
-- `/docs` e `/openapi.json` respondem publicamente — **ainda aberto**; não é fechado pelas flags de autenticação e continua expondo a superfície completa da API. Reconfirmado em 05/08/2026: ambos devolvem `200` sem credencial, e o `/openapi.json` tem 169 KB — ou seja, o esquema inteiro, incluindo as rotas cripto que exigem autenticação para serem chamadas.
+- `/docs` e `/openapi.json` respondiam publicamente — **fechado em 12/08/2026**. Não era coberto pelas flags de autenticação: até 05/08/2026 ambos devolviam `200` sem credencial, e o `/openapi.json` tinha 169 KB, o esquema inteiro, incluindo as rotas cripto que exigem autenticação para serem chamadas. Agora as três rotas de documentação só são registradas com `API_DOCS_ENABLED=true`; o default é `false`. Detalhes na seção 5.
 
-Os dois defeitos de experiência de login registrados na seção 4 também seguem em aberto e não têm fase atribuída.
+Os dois defeitos de experiência de login registrados na seção 4 **foram corrigidos em 12/08/2026**, na mesma branch. Nenhuma das três pendências tinha fase atribuída; foram tratadas juntas por serem pequenas, independentes entre si e todas de superfície pública.
+
+Continua em aberto, sem fase: a decisão sobre trocar `MONOTONIC` por `STRICT_INCREMENT` na Bybit, discutida no fim da seção 5.
 
 ### Fase 18 — domínio cripto read-only — CONCLUÍDA
 
@@ -2350,11 +2410,18 @@ https://docs.stargate.finance/
 ```text
 Leia integralmente o arquivo CLAUDE.md na raiz do projeto antes de agir.
 
-Estamos em C:\predarb-framework, branch main, sincronizada com origin/main.
+Estamos em C:\predarb-framework. A branch main está sincronizada com
+origin/main, mas o trabalho corrente está em
+feature/auth-ux-and-docs-hardening, ainda não merjada.
 
-A Fase 20 está concluída em todos os quatro incrementos, com 997 testes
-aprovados, e inteira em produção: as Fases 18 a 20C desde 03/08/2026 e a
-20D desde 04/08/2026. O scanner cripto continua desligado em produção.
+A Fase 20 está concluída em todos os quatro incrementos e inteira em
+produção: as Fases 18 a 20C desde 03/08/2026 e a 20D desde 04/08/2026.
+O scanner cripto continua desligado em produção.
+
+Em 12/08/2026, fora de qualquer fase, foram corrigidos os dois defeitos
+de experiência de login da seção 4 e fechada a exposição pública de
+/docs, /redoc e /openapi.json. São 1027 testes aprovados, ainda não
+merjados nem implantados.
 
 ATENÇÃO: o Render está com auto-deploy on commit no branch main. Um push
 para main é um deploy de produção. Não faça commit, push, merge, tag,
@@ -2368,15 +2435,18 @@ Primeiro:
 
 Não altere arquivos ainda.
 
-Depois decidiremos entre ligar o scanner cripto em produção com
-CRYPTO_SCANNER_ENABLED, seguir para a Fase 21 (replay/backtesting), ou
-atacar as pendências sem fase listadas abaixo.
+Depois decidiremos entre merjar a branch corrente, ligar o scanner cripto
+em produção com CRYPTO_SCANNER_ENABLED, ou seguir para a Fase 21
+(replay/backtesting).
 Nenhuma execução real deverá ser habilitada sem autorização explícita e sem
 cumprir o checklist definido no CLAUDE.md.
 
-Seguem em aberto, sem fase atribuída: os dois defeitos de experiência de
-login registrados na seção 4, a exposição pública de /docs e /openapi.json,
-e a decisão sobre trocar MONOTONIC por STRICT_INCREMENT na Bybit.
+Segue em aberto, sem fase atribuída: a decisão sobre trocar MONOTONIC por
+STRICT_INCREMENT na Bybit.
+
+Atenção ao merjar a branch corrente: ela desliga /docs por default. Se
+algum consumidor externo depender do /openapi.json, é preciso definir
+API_DOCS_ENABLED=true no Render antes do deploy.
 ```
 
 ---
