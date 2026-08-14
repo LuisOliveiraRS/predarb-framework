@@ -74,6 +74,16 @@ class Settings(BaseSettings):
     CRYPTO_SCANNER_TAKER_FEES: str = (
         "BINANCE:0.001,OKX:0.001,BYBIT:0.001"
     )
+    # Fase 21A - gravacao de ciclos para replay.
+    # Desligada por default. O disco do Render Free e efemero,
+    # entao a gravacao util e a feita localmente.
+    CRYPTO_SCANNER_RECORDING_ENABLED: bool = False
+    CRYPTO_SCANNER_RECORDING_PATH: str = (
+        "recordings/crypto_scanner.jsonl"
+    )
+    CRYPTO_SCANNER_RECORDING_EVERY_N_CYCLES: int = 1
+    CRYPTO_SCANNER_RECORDING_MAX_CYCLES: int = 0
+
     # Circuit breaker por venue. Usado quando a venue bane o IP
     # (HTTP 418 ou 403). O Retry-After da resposta tem prioridade
     # sobre o default; o teto limita cabecalho absurdo.
@@ -751,6 +761,31 @@ class Settings(BaseSettings):
             raise ValueError(
                 "CRYPTO_SCANNER_RATE_LIMIT_CAPACITY deve ser "
                 "positivo."
+            )
+
+        if self.CRYPTO_SCANNER_RECORDING_EVERY_N_CYCLES < 1:
+            raise ValueError(
+                "CRYPTO_SCANNER_RECORDING_EVERY_N_CYCLES deve "
+                "ser ao menos 1."
+            )
+
+        if self.CRYPTO_SCANNER_RECORDING_MAX_CYCLES < 0:
+            raise ValueError(
+                "CRYPTO_SCANNER_RECORDING_MAX_CYCLES nao pode "
+                "ser negativo."
+            )
+
+        self.CRYPTO_SCANNER_RECORDING_PATH = str(
+            self.CRYPTO_SCANNER_RECORDING_PATH or ""
+        ).strip()
+
+        if (
+            self.CRYPTO_SCANNER_RECORDING_ENABLED
+            and not self.CRYPTO_SCANNER_RECORDING_PATH
+        ):
+            raise ValueError(
+                "CRYPTO_SCANNER_RECORDING_ENABLED exige "
+                "CRYPTO_SCANNER_RECORDING_PATH."
             )
 
         if not (

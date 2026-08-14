@@ -67,6 +67,7 @@ class CryptoScannerService:
             Callable[[], AsyncContextManager[Any]] | None
         ) = None,
         circuit_breaker: VenueCircuitBreaker | None = None,
+        recorder: Any | None = None,
     ) -> None:
         self.scanner = scanner
         self.sources = dict(sources)
@@ -79,6 +80,10 @@ class CryptoScannerService:
         self.circuit_breaker = (
             circuit_breaker or VenueCircuitBreaker()
         )
+
+        # Ausente por default. O servico nao conhece o formato de
+        # gravacao — so entrega o que viu e o que concluiu.
+        self.recorder = recorder
 
         # Recursos que nao podem atravessar event loops — hoje o
         # cliente httpx — sao abertos e fechados aqui, dentro do
@@ -104,6 +109,7 @@ class CryptoScannerService:
             "last_venues_collected": 0,
             "last_opportunities": 0,
             "last_venue_errors": {},
+            "last_recording_error": None,
         }
 
     @staticmethod
@@ -244,6 +250,26 @@ class CryptoScannerService:
 
             return self.status()
 
+        # Gravar nunca pode derrubar um ciclo bem-sucedido: o
+        # scanner e a funcao principal, a gravacao e apoio. Disco
+        # cheio ou arquivo sem permissao viram erro registrado,
+        # nao ciclo perdido.
+        if self.recorder is not None:
+            try:
+                self.recorder.record(
+                    pair=self.pair,
+                    requested_quantity=self.quantity,
+                    scanned_at=started_at,
+                    books=books,
+                    venue_errors=errors,
+                    expected_report=report.to_dict(),
+                )
+            except Exception as exc:
+                with self._state_lock:
+                    self._state["last_recording_error"] = str(
+                        exc
+                    )
+
         with self._state_lock:
             self._snapshot = report
             self._snapshot_at = started_at
@@ -347,6 +373,11 @@ class CryptoScannerService:
                 "scanner": self.scanner.status(),
                 "circuit_breaker": (
                     self.circuit_breaker.status()
+                ),
+                "recording": (
+                    self.recorder.status()
+                    if self.recorder is not None
+                    else {"enabled": False}
                 ),
             }
         )

@@ -52,6 +52,13 @@ from app.crypto_arbitrage.opportunities.cex_cex import (
 from app.crypto_arbitrage.opportunities.profitability import (
     CostModel,
 )
+from app.crypto_arbitrage.recording.recorder import (
+    CycleRecorder,
+    SamplingPolicy,
+)
+from app.crypto_arbitrage.recording.sinks import (
+    JsonlFileSink,
+)
 from app.crypto_arbitrage.risk.circuit_breaker import (
     VenueCircuitBreaker,
 )
@@ -237,6 +244,32 @@ def build_scanner_service(
         ),
     )
 
+    recorder = None
+
+    if config.CRYPTO_SCANNER_RECORDING_ENABLED:
+        recorder = CycleRecorder(
+            JsonlFileSink(
+                config.CRYPTO_SCANNER_RECORDING_PATH,
+            ),
+            policy=SamplingPolicy(
+                every_n_cycles=(
+                    config
+                    .CRYPTO_SCANNER_RECORDING_EVERY_N_CYCLES
+                ),
+                maximum_cycles=(
+                    config.CRYPTO_SCANNER_RECORDING_MAX_CYCLES
+                ),
+            ),
+        )
+
+        # O cabecalho precisa das regras sob as quais os ciclos
+        # foram avaliados: sem elas o replay nao tem como
+        # reproduzir o relatorio.
+        recorder.start(
+            scanner_status=scanner.status(),
+            fee_schedule=scanner.fee_schedule,
+        )
+
     return CryptoScannerService(
         scanner=scanner,
         sources=sources,
@@ -244,6 +277,7 @@ def build_scanner_service(
         quantity=config.CRYPTO_SCANNER_QUANTITY,
         enabled=config.CRYPTO_SCANNER_ENABLED,
         cycle_context=transport.cycle,
+        recorder=recorder,
         circuit_breaker=VenueCircuitBreaker(
             default_cooldown_seconds=(
                 config.CRYPTO_SCANNER_BAN_COOLDOWN_SECONDS
