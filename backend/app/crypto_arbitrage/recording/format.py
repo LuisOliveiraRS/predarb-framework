@@ -206,6 +206,34 @@ def book_from_dict(payload: Mapping[str, Any]) -> OrderBookSnapshot:
     )
 
 
+def fee_from_dict(payload: Mapping[str, Any]) -> "FeeRate":
+    """Reconstrói uma taxa gravada no cabeçalho."""
+
+    from app.crypto_arbitrage.domain.fees import FeeRate
+
+    expires_at = payload.get("expires_at")
+
+    return FeeRate(
+        venue_id=str(payload["venue_id"]),
+        instrument_id=str(payload["instrument_id"]),
+        maker_rate=Decimal(str(payload["maker_rate"])),
+        taker_rate=Decimal(str(payload["taker_rate"])),
+        source=str(payload.get("source") or ""),
+        effective_at=_parse_moment(
+            payload["effective_at"],
+            field_name="effective_at",
+        ),
+        expires_at=(
+            _parse_moment(
+                expires_at,
+                field_name="expires_at",
+            )
+            if expires_at is not None
+            else None
+        ),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class RecordingHeader:
     """Primeira linha do arquivo: o contexto da sessão.
