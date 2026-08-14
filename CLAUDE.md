@@ -1163,7 +1163,11 @@ O teto de 259200 é o próprio máximo que a Binance documenta para banimento de
 
 **Consequência estratégica, que não se resolve em código.** Se o IP de saída do Render Free é compartilhado, ele pode ser banido de novo por terceiros a qualquer momento, e a Binance pode simplesmente não ser utilizável nessa hospedagem. O circuit breaker torna isso inofensivo em vez de destrutivo — mas não devolve a Binance. Reforça o que esta seção já registra sobre a hospedagem: quando houver instância que não hiberne e com IP dedicado, dois problemas somem juntos.
 
-Mitigação imediata adotada em 13/08/2026, enquanto o banimento não expira: `CRYPTO_SCANNER_VENUES=OKX,BYBIT` no Render. São duas venues, o mínimo que a validação de boot exige, e o scanner segue operante.
+**A Binance continua em `CRYPTO_SCANNER_VENUES` em produção.** Chegou a ser cogitado removê-la enquanto o banimento não expirasse, e uma versão anterior desta seção chegou a afirmar que isso havia sido feito — não foi. Corrigido em 14/08/2026.
+
+A remoção deixou de ser recomendável assim que o circuit breaker entrou em produção, e é útil entender por quê. Sem o breaker, o coletor batia na Binance a cada 60 s e a remoção era a única forma de parar. Com o breaker, a venue é sondada no máximo uma vez por janela de cooldown — e, quando a resposta traz `Retry-After`, exatamente no instante em que a própria Binance autoriza. Isso é o comportamento que a documentação dela pede.
+
+A diferença decisiva é a recuperação: com a Binance na lista, o circuito fecha sozinho no primeiro sucesso e a venue volta sem intervenção. Removê-la da variável trocaria um problema que se resolve sozinho por um que exige alguém lembrar de desfazer.
 
 #### O que falta
 
@@ -2529,9 +2533,11 @@ dia a Binance baniu o IP compartilhado do Render (HTTP 418) e a resposta
 foi o circuit breaker por venue, merjado pelo commit f3dc549. São 1080
 testes aprovados.
 
-A Binance está fora de CRYPTO_SCANNER_VENUES em produção desde
-13/08/2026, como mitigação enquanto o banimento não expira. Reativar
-depois de merjar o circuit breaker, para ver se o IP liberou.
+A Binance segue em CRYPTO_SCANNER_VENUES em produção, junto com OKX e
+Bybit. O circuit breaker cuida do banimento sozinho: sonda a venue no
+fim de cada cooldown e fecha o circuito no primeiro sucesso. Se o painel
+mostrar "circuito aberto" para a Binance, é o comportamento correto, não
+um defeito.
 
 ATENÇÃO: o Render está com auto-deploy on commit no branch main. Um push
 para main é um deploy de produção. Não faça commit, push, merge, tag,
