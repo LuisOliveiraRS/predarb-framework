@@ -229,6 +229,19 @@ class FeeSchedule:
             moment=moment,
         ).maker_rate
 
+    def rates(self) -> tuple[FeeRate, ...]:
+        """Todas as taxas registradas, em ordem estável.
+
+        A ordenação é por venue e instrumento, não por inserção:
+        quem grava a tabela num arquivo precisa que duas
+        execuções idênticas produzam bytes idênticos.
+        """
+
+        return tuple(
+            self._rates[key]
+            for key in sorted(self._rates)
+        )
+
     def __len__(self) -> int:
         return len(self._rates)
 
