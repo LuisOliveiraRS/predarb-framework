@@ -10,7 +10,9 @@
 >
 > Em **12/08/2026** foram fechadas as três pendências sem fase: os dois defeitos de experiência de login da seção 4 e a exposição pública de `/docs`, `/redoc` e `/openapi.json`. Merjadas na `main` pelo commit `2ccfa3f` e implantadas no push seguinte.
 >
-> Em **13/08/2026** foi corrigido o defeito de event loop que a ativação do scanner cripto revelou, merjado pelo commit `54fd4e2`. Em seguida, o mesmo dia trouxe um segundo achado — a Binance baniu o IP compartilhado do Render com `HTTP 418` — e a resposta foi o **circuit breaker por venue**, merjado pelo commit `f3dc549`. São **1080 testes aprovados**, mais 11 de integração.
+> Em **13/08/2026** foi corrigido o defeito de event loop que a ativação do scanner cripto revelou, merjado pelo commit `54fd4e2`. Em seguida, o mesmo dia trouxe um segundo achado — a Binance baniu o IP compartilhado do Render com `HTTP 418` — e a resposta foi o **circuit breaker por venue**, merjado pelo commit `f3dc549`.
+>
+> Em **14/08/2026** começou a Fase 21. O incremento **21A**, formato canônico e gravação de ciclos, está pronto e **não merjado**. São **1121 testes aprovados**, mais 11 de integração.
 
 ---
 
@@ -92,10 +94,12 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-main
+feature/phase-21a-cycle-recording
 ```
 
-Todas as branches de feature já foram merjadas. Merges recentes, todos implantados pelo push seguinte:
+Branch aberta em 14/08/2026 para a Fase 21A. Ainda **não merjada**.
+
+Merges recentes na `main`, todos implantados pelo push seguinte:
 
 - `feature/auth-ux-and-docs-hardening`, das três pendências sem fase — merge `2ccfa3f` em 12/08/2026;
 - `fix/crypto-scanner-event-loop`, da correção do event loop do coletor cripto — merge `54fd4e2` em 13/08/2026;
@@ -136,7 +140,7 @@ O arquivo `CLAUDE_CODE_PROMPT_INICIAL.txt` permanece fora do versionamento: dupl
 ### Última validação completa
 
 ```text
-1080 passed, 11 deselected, 2 warnings in 293.07s   (13/08/2026)
+1121 passed, 11 deselected, 2 warnings in 214.47s   (14/08/2026)
 git diff --check: aprovado
 node --check auth.js: sintaxe aprovada
 node --check dashboard.js: sintaxe aprovada
@@ -145,7 +149,7 @@ varredura de segredos no diff: nenhum indício
 integração: 11 passed (10 de venue smoke + 1 de event loop)
 ```
 
-Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, e **1080** com os 41 do circuit breaker por venue, ambos em 13/08/2026. Mais 11 de integracao, fora da suite padrao.
+Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, 1080 com os 41 do circuit breaker por venue, ambos em 13/08/2026, e **1121** com os 41 da Fase 21A, em 14/08/2026. Mais 11 de integracao, fora da suite padrao.
 
 Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a máquina, não o código. Rodar em lotes contorna:
 
@@ -154,7 +158,7 @@ Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a
 Get-ChildItem tests\test_*.py | Sort-Object Name
 ```
 
-O total esperado é **1080**, com 11 deselected.
+O total esperado é **1121**, com 11 deselected.
 
 Esse número já esteve errado duas vezes, das duas por motivos diferentes. Até 05/08/2026 este parágrafo dizia 981, contradizendo o bloco de validação três parágrafos acima, que dizia 996. E o próprio 996 estava defasado: a suíte rodada em 05/08/2026 devolveu 997, porque o commit `5c4e89d` acrescentou um teste ao arquivo da 20D **depois** de o total ter sido registrado.
 
@@ -1067,9 +1071,13 @@ CRYPTO_SCANNER_RATE_LIMIT_CAPACITY=10
 CRYPTO_SCANNER_RATE_LIMIT_REFILL_PER_SECOND=5
 CRYPTO_SCANNER_BAN_COOLDOWN_SECONDS=300
 CRYPTO_SCANNER_BAN_MAX_COOLDOWN_SECONDS=86400
+CRYPTO_SCANNER_RECORDING_ENABLED=false
+CRYPTO_SCANNER_RECORDING_PATH=recordings/crypto_scanner.jsonl
+CRYPTO_SCANNER_RECORDING_EVERY_N_CYCLES=1
+CRYPTO_SCANNER_RECORDING_MAX_CYCLES=0
 ```
 
-As duas últimas chegaram em 13/08/2026 com o circuit breaker por venue. Ver o segundo achado logo abaixo.
+As de banimento chegaram em 13/08/2026 com o circuit breaker por venue, e as de gravação em 14/08/2026 com a Fase 21A. `CRYPTO_SCANNER_RECORDING_MAX_CYCLES=0` significa sem limite.
 
 Valores decimais ficam como `str` de propósito: o domínio cripto recusa `float` em valor financeiro.
 
@@ -1265,6 +1273,66 @@ Cuidado para o futuro: `dashboard.js` **é UTF-8 válido e sem BOM**, e acentos 
 A suíte não roda JS, então o contrato do front é verificado sobre o próprio fonte, como nas fases 12B, 14, 15 e 17. É rasteiro de propósito: pega remoção acidental de `id`, troca de endpoint e regressão de encoding, que são os defeitos que de fato ocorreram aqui. Para sintaxe, `node --check` cobre o que os testes não cobrem.
 
 As asserções negativas são escopadas ao bloco cripto (`JS.split("const cryptoScannerState")[-1]`) para que um `POST` legítimo em outro painel não quebre esta fase.
+
+### 21A — formato canônico e gravação de ciclos
+
+Implementada em 14/08/2026. Primeiro incremento da Fase 21, em `backend/app/crypto_arbitrage/recording/`. Lógica pura, sem rede e sem banco: 1080 testes antes, 1121 depois.
+
+```text
+recording/format.py     RECORDING_SCHEMA_VERSION, RecordingHeader,
+                        RecordedCycle, book_from_dict, dumps_line,
+                        loads_line, reject_floats
+recording/sinks.py      RecordingSink (Protocol), NullSink,
+                        InMemorySink, JsonlFileSink, read_recording
+recording/recorder.py   SamplingPolicy, CycleRecorder
+domain/fees.py          +FeeSchedule.rates()
+services/scanner_service.py  +recorder opcional
+core/settings.py        4 variaveis CRYPTO_SCANNER_RECORDING_*
+```
+
+#### A decisão que sustenta a fase
+
+**Gravar books e relatório juntos**, embora o relatório seja derivável dos books.
+
+A redundância é o mecanismo de verificação: o replay recalcula a partir dos books e o resultado precisa bater com o `expected_report` gravado. Divergir significa que ou o motor mudou de comportamento ou a gravação perdeu informação, e nos dois casos queremos saber. É o que transforma "relatórios reproduzíveis" de intenção em teste executável, e dá rede de segurança para refatorar o motor de lucratividade depois.
+
+Por isso `expected_report` fica como dicionário e não é reconstruído em `ScanReport`: seu papel não é ser usado, é ser comparado.
+
+#### O cabeçalho carrega as regras, não um resumo delas
+
+`CexCexScanner.status()` expõe `known_fee_entries`, uma contagem. Isso não serve: uma taxa diferente muda o resultado sem mudar a contagem. O cabeçalho grava a **tabela inteira**, via `FeeSchedule.rates()`, acrescentado nesta fase e ordenado por venue e instrumento — ordem de inserção vazando para o arquivo quebraria a comparação byte a byte.
+
+#### Amostragem é temporal, nunca de profundidade
+
+Truncar o book pareceria a economia óbvia: cinquenta níveis por venue por minuto somam rápido. Foi recusado.
+
+O VWAP consome tantos níveis quanto a quantidade exigir. Um book truncado em dez níveis reproduz o relatório enquanto a quantidade couber em dez, e passa a divergir **exatamente nos ciclos mais interessantes**, os de pouca liquidez. Seria uma perda silenciosa, e concentrada onde mais importa. Se a economia de espaço for necessária um dia, o caminho é gravar menos ciclos, não ciclos menores.
+
+Medição real: **16 KB por ciclo** com três venues e cinquenta níveis, o que dá cerca de 23 MB por dia a 60 s.
+
+#### Duas camadas para recusar `float`, e por que a segunda existe
+
+A primeira versão instalou um `default` no `json.dumps` que levanta diante de `Decimal` — sem ele, um `Decimal` esquecido viraria `float` em silêncio.
+
+O teste `test_a_float_is_refused_too` falhou na primeira execução e mostrou o buraco: **o `default` nunca é chamado para `float`**, porque `float` é tipo nativo do codificador. Um `float` cru atravessaria a gravação inteira sem tocar em guarda nenhuma.
+
+Daí `reject_floats`, que percorre a estrutura antes de serializar e recusa `float` em qualquer profundidade, informando o caminho até o valor. `int` e `bool` seguem permitidos — `cycle_index` e `sequence` são inteiros de verdade.
+
+Vale como lição geral: **`default=` do `json` não é guarda contra `float`.** Quem escrever outro serializador neste projeto vai tropeçar no mesmo lugar.
+
+#### Outras decisões
+
+**`newline="\n"` explícito no arquivo.** No Windows o padrão do Python traduziria `\n` para `\r\n` na escrita, e a mesma gravação feita em Linux e em Windows deixaria de ser byte a byte idêntica — quebrando justamente a propriedade que a fase existe para garantir. Há teste conferindo os bytes.
+
+**Decodificação mora na gravação, não no domínio.** Os modelos já sabem `to_dict`; o caminho de volta é responsabilidade de `recording/`, porque é ele que precisará lidar com esquemas antigos quando o domínio ganhar um campo. Pôr `from_dict` no domínio faria compatibilidade retroativa virar problema do domínio.
+
+**A validação do domínio vale na leitura.** `book_from_dict` constrói um `OrderBookSnapshot` de verdade, então gravação corrompida — níveis fora de ordem, mercado cruzado, timestamp sem timezone — é recusada ao ler, em vez de virar dado bom dentro do replay.
+
+**Gravar não derruba ciclo.** Falha de gravação vira `last_recording_error` no estado e o ciclo segue. O scanner é a função principal; a gravação é apoio.
+
+**O arquivo só é aberto na primeira escrita.** Sessão que não grava nada não deixa arquivo vazio para trás.
+
+**Desligada por default**, e o disco do Render Free é efêmero — a gravação útil é a feita localmente, que foi como os três ciclos reais de validação foram produzidos.
 
 ### Pendências sem fase — UX de login e exposição da API
 
@@ -2212,11 +2280,15 @@ Nenhuma ordem real. As Fases 20A a 20C estão em produção desde 03/08/2026 e a
 
 ### Fase 21 — replay/backtesting
 
-- gravação amostrada;
-- replay;
-- latência/fills parciais;
-- expected versus realized;
-- relatórios reproduzíveis.
+Dividida em três incrementos, pelo mesmo motivo das fases 19 e 20: fase inteira num PR só não é revisável.
+
+**21A — formato canônico e gravação. CONCLUÍDA em 14/08/2026.** Lógica pura, sem rede. Detalhes na seção 5.
+
+**21B — replay determinístico.** Reexecutar o `CexCexScanner` sobre os ciclos gravados, com relógio injetado para que a checagem de frescor enxergue o instante gravado e não o presente — mesmo problema que `rate_limiter.py` e `backoff.py` resolveram injetando relógio. O critério de aceitação é o relatório recalculado bater com o `expected_report` gravado.
+
+**21C — realismo e expected versus realized.** Latência entre decisão e execução, fills parciais, e a comparação entre o previsto e o que teria acontecido.
+
+Objetivo acordado em 14/08/2026: **verificar o motor**, não pesquisar o mercado. Ou seja, provar determinismo e ganhar rede de segurança para refatorar o cálculo de lucratividade. Varredura de semanas para procurar janelas lucrativas exigiria gravação contínua em produção e persistência em banco, e ficou fora por ora.
 
 ### Fase 22 — Kraken, Coinbase e KuCoin públicos
 
@@ -2544,7 +2616,9 @@ https://docs.stargate.finance/
 ```text
 Leia integralmente o arquivo CLAUDE.md na raiz do projeto antes de agir.
 
-Estamos em C:\predarb-framework, branch main, sincronizada com origin/main.
+Estamos em C:\predarb-framework. A main está sincronizada com origin/main,
+mas o trabalho corrente está em feature/phase-21a-cycle-recording, ainda
+não merjada.
 
 A Fase 20 está concluída em todos os quatro incrementos e inteira em
 produção: as Fases 18 a 20C desde 03/08/2026 e a 20D desde 04/08/2026.
@@ -2579,8 +2653,8 @@ Primeiro:
 
 Não altere arquivos ainda.
 
-Depois decidiremos os próximos passos, provavelmente a Fase 21
-(replay/backtesting).
+A Fase 21A (formato e gravação de ciclos) está pronta e não merjada. O
+próximo passo é a 21B, o replay determinístico.
 Nenhuma execução real deverá ser habilitada sem autorização explícita e sem
 cumprir o checklist definido no CLAUDE.md.
 
