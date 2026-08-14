@@ -1169,6 +1169,34 @@ A remoção deixou de ser recomendável assim que o circuit breaker entrou em pr
 
 A diferença decisiva é a recuperação: com a Binance na lista, o circuito fecha sozinho no primeiro sucesso e a venue volta sem intervenção. Removê-la da variável trocaria um problema que se resolve sozinho por um que exige alguém lembrar de desfazer.
 
+#### O ciclo completo, observado em produção — 14/08/2026
+
+Vale registrar porque é a única forma de provar a auto-recuperação: nenhum teste offline consegue, e mesmo o de integração só cobre o caminho feliz. O painel foi acompanhado em três momentos:
+
+```text
+ciclo  1   BINANCE: HTTP 418. Retry-After: 414s.
+           Circuito aberto por 414s.        venues=2  rotas=2
+
+ciclo  6   BINANCE: circuito aberto.
+           Faltam 115s.                     venues=2  rotas=2
+
+ciclo 18   sem alerta                       venues=3  rotas=6
+```
+
+Três coisas que só a produção mostrou:
+
+**A Binance envia o `Retry-After`.** O código trata a ausência dele, e há teste para esse caso, mas não havia garantia de que ela mandaria. Manda.
+
+**A prioridade dada ao `Retry-After` pagou na primeira ocorrência real.** O default configurado é 300 s; a venue pediu 414 s. Com o default, a sondagem cairia quase dois minutos cedo demais — dentro do banimento, que é exatamente o comportamento punido pela escalada.
+
+**O recuo é real, e a aritmética confere.** Entre os ciclos 1 e 6 passaram-se cinco intervalos de 60 s; `414 − 300 = 114`, e o painel mostrou 115. Nesses cinco ciclos a Binance não recebeu **nenhuma** requisição. O código anterior teria feito cinco.
+
+No ciclo 18 o circuito havia fechado sozinho, sem intervenção alguma. As seis rotas são três venues em pares ordenados.
+
+Resultado do scanner com as três venues e books íntegros: **zero rotas lucrativas**. É a resposta que a Fase 20 se propôs a obter — não há ineficiência líquida em BTC/USDT entre Binance, OKX e Bybit depois de VWAP por profundidade, taxas taker nas duas pontas, reserva de slippage e buffer. Desfecho esperado, e resultado válido: a fase não entregou lucro, entregou a capacidade de responder isso com dado confiável em vez de comparação de preço de tela.
+
+**Propriedade aceita conscientemente:** o estado do breaker é em memória, como os contadores da Fase 17. Um restart o zera, e a Binance é sondada uma vez a cada reinício, independentemente do cooldown em curso. Persistir no banco trocaria uma sondagem esporádica por dependência de I/O num caminho que precisa continuar funcionando quando o banco falha.
+
 #### O que falta
 
 Nada: o **20C** (API) e o **20D** (painel) foram entregues em seguida.
