@@ -12,7 +12,7 @@
 >
 > Em **13/08/2026** foi corrigido o defeito de event loop que a ativação do scanner cripto revelou, merjado pelo commit `54fd4e2`. Em seguida, o mesmo dia trouxe um segundo achado — a Binance baniu o IP compartilhado do Render com `HTTP 418` — e a resposta foi o **circuit breaker por venue**, merjado pelo commit `f3dc549`.
 >
-> Em **14/08/2026** começou a Fase 21. Os incrementos **21A** (formato e gravação de ciclos) e **21B** (replay determinístico) estão prontos e **não merjados**, ambos na branch `feature/phase-21b-deterministic-replay`. Falta a **21C**, de realismo de execução. São **1148 testes aprovados**, mais 11 de integração.
+> Em **14/08/2026** começou a Fase 21. Os incrementos **21A** (formato e gravação de ciclos) e **21B** (replay determinístico) foram merjados juntos na `main` pelo commit `3f19507`. Falta a **21C**, de realismo de execução. São **1148 testes aprovados**, mais 11 de integração.
 
 ---
 
@@ -94,18 +94,17 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-feature/phase-21b-deterministic-replay
+main
 ```
 
-Branch aberta em 14/08/2026, descendente de `feature/phase-21a-cycle-recording`. Contém as Fases 21A e 21B, e **nenhuma das duas foi merjada**. Merjá-la leva as duas juntas.
-
-Foram mantidas fora da `main` de propósito: o formato da 21A só passou por um consumidor de verdade quando a 21B o reproduziu, e merjar antes disso seria congelar um formato ainda não exercido.
-
-Merges recentes na `main`, todos implantados pelo push seguinte:
+Todas as branches de feature já foram merjadas. Merges recentes, todos implantados pelo push seguinte:
 
 - `feature/auth-ux-and-docs-hardening`, das três pendências sem fase — merge `2ccfa3f` em 12/08/2026;
 - `fix/crypto-scanner-event-loop`, da correção do event loop do coletor cripto — merge `54fd4e2` em 13/08/2026;
-- `feature/venue-circuit-breaker`, do recuo diante do banimento de IP da Binance — merge `f3dc549` em 13/08/2026.
+- `feature/venue-circuit-breaker`, do recuo diante do banimento de IP da Binance — merge `f3dc549` em 13/08/2026;
+- `feature/phase-21b-deterministic-replay`, com as Fases 21A e 21B juntas — merge `3f19507` em 14/08/2026.
+
+As 21A e 21B foram seguradas fora da `main` até estarem as duas prontas, de propósito: o formato da 21A só passou por um consumidor de verdade quando a 21B o reproduziu, e merjar antes seria congelar um formato ainda não exercido.
 
 Confira sempre com `git status --short --branch` antes de confiar neste campo: ele já ficou defasado **quatro** vezes — a mais recente descoberta em 05/08/2026, quando o documento ainda apontava `feature/phase-20d-crypto-dashboard` como branch atual e afirmava que a 20D não tinha merge nem deploy, um dia depois de ambos terem acontecido.
 
@@ -2673,9 +2672,7 @@ https://docs.stargate.finance/
 ```text
 Leia integralmente o arquivo CLAUDE.md na raiz do projeto antes de agir.
 
-Estamos em C:\predarb-framework. A main está sincronizada com origin/main,
-mas o trabalho corrente está em feature/phase-21b-deterministic-replay,
-que contém as Fases 21A e 21B e ainda não foi merjada.
+Estamos em C:\predarb-framework, branch main, sincronizada com origin/main.
 
 A Fase 20 está concluída em todos os quatro incrementos e inteira em
 produção: as Fases 18 a 20C desde 03/08/2026 e a 20D desde 04/08/2026.
@@ -2710,9 +2707,9 @@ Primeiro:
 
 Não altere arquivos ainda.
 
-As Fases 21A (gravação) e 21B (replay determinístico) estão prontas e não
-merjadas. O próximo passo é a 21C: latência, fills parciais e a comparação
-entre expected e realized.
+As Fases 21A (gravação) e 21B (replay determinístico) estão merjadas e em
+produção, com a gravação desligada por default. O próximo passo é a 21C:
+latência, fills parciais e a comparação entre expected e realized.
 Nenhuma execução real deverá ser habilitada sem autorização explícita e sem
 cumprir o checklist definido no CLAUDE.md.
 
