@@ -12,7 +12,7 @@
 >
 > Em **13/08/2026** foi corrigido o defeito de event loop que a ativação do scanner cripto revelou, merjado pelo commit `54fd4e2`. Em seguida, o mesmo dia trouxe um segundo achado — a Binance baniu o IP compartilhado do Render com `HTTP 418` — e a resposta foi o **circuit breaker por venue**, merjado pelo commit `f3dc549`.
 >
-> Em **14/08/2026** começou a Fase 21. O incremento **21A**, formato canônico e gravação de ciclos, está pronto e **não merjado**. São **1121 testes aprovados**, mais 11 de integração.
+> Em **14/08/2026** começou a Fase 21. Os incrementos **21A** (formato e gravação de ciclos) e **21B** (replay determinístico) estão prontos e **não merjados**, ambos na branch `feature/phase-21b-deterministic-replay`. Falta a **21C**, de realismo de execução. São **1148 testes aprovados**, mais 11 de integração.
 
 ---
 
@@ -94,10 +94,12 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-feature/phase-21a-cycle-recording
+feature/phase-21b-deterministic-replay
 ```
 
-Branch aberta em 14/08/2026 para a Fase 21A. Ainda **não merjada**.
+Branch aberta em 14/08/2026, descendente de `feature/phase-21a-cycle-recording`. Contém as Fases 21A e 21B, e **nenhuma das duas foi merjada**. Merjá-la leva as duas juntas.
+
+Foram mantidas fora da `main` de propósito: o formato da 21A só passou por um consumidor de verdade quando a 21B o reproduziu, e merjar antes disso seria congelar um formato ainda não exercido.
 
 Merges recentes na `main`, todos implantados pelo push seguinte:
 
@@ -140,7 +142,7 @@ O arquivo `CLAUDE_CODE_PROMPT_INICIAL.txt` permanece fora do versionamento: dupl
 ### Última validação completa
 
 ```text
-1121 passed, 11 deselected, 2 warnings in 214.47s   (14/08/2026)
+1148 passed, 11 deselected, 2 warnings in 182.41s   (14/08/2026)
 git diff --check: aprovado
 node --check auth.js: sintaxe aprovada
 node --check dashboard.js: sintaxe aprovada
@@ -149,7 +151,7 @@ varredura de segredos no diff: nenhum indício
 integração: 11 passed (10 de venue smoke + 1 de event loop)
 ```
 
-Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, 1080 com os 41 do circuit breaker por venue, ambos em 13/08/2026, e **1121** com os 41 da Fase 21A, em 14/08/2026. Mais 11 de integracao, fora da suite padrao.
+Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, 1080 com os 41 do circuit breaker por venue, ambos em 13/08/2026, 1121 com os 41 da Fase 21A e **1148** com os 27 da 21B, ambas em 14/08/2026. Mais 11 de integracao, fora da suite padrao.
 
 Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a máquina, não o código. Rodar em lotes contorna:
 
@@ -158,7 +160,7 @@ Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a
 Get-ChildItem tests\test_*.py | Sort-Object Name
 ```
 
-O total esperado é **1121**, com 11 deselected.
+O total esperado é **1148**, com 11 deselected.
 
 Esse número já esteve errado duas vezes, das duas por motivos diferentes. Até 05/08/2026 este parágrafo dizia 981, contradizendo o bloco de validação três parágrafos acima, que dizia 996. E o próprio 996 estava defasado: a suíte rodada em 05/08/2026 devolveu 997, porque o commit `5c4e89d` acrescentou um teste ao arquivo da 20D **depois** de o total ter sido registrado.
 
@@ -1334,6 +1336,61 @@ Vale como lição geral: **`default=` do `json` não é guarda contra `float`.**
 
 **Desligada por default**, e o disco do Render Free é efêmero — a gravação útil é a feita localmente, que foi como os três ciclos reais de validação foram produzidos.
 
+### 21B — replay determinístico
+
+Implementada em 14/08/2026, em `backend/app/crypto_arbitrage/replay/`. Lógica pura, sem rede: 1121 testes antes, 1148 depois.
+
+```text
+replay/engine.py          VOLATILE_FIELDS, strip_volatile,
+                          diff_payloads, rebuild_scanner,
+                          CycleComparison, ReplayReport,
+                          replay_cycle, replay_cycles, replay_file
+recording/format.py       +fee_from_dict
+opportunities/cex_cex.py  status() +freshness_clock_skew_ms
+```
+
+#### O achado que decidiu o desenho: o relatório não era determinístico
+
+`Opportunity.opportunity_id` é `default_factory=lambda: str(uuid4())` — **aleatório por instância**. Duas varreduras sobre exatamente os mesmos books produzem relatórios diferentes. Sem tratar isso, o replay nunca reproduziria nada, e a Fase 21 inteira seria impossível como concebida.
+
+Duas saídas existiam: tornar o `opportunity_id` derivável do conteúdo, ou excluí-lo da comparação.
+
+Ficou a segunda, porque o que se quer verificar é o **cálculo**, não a identidade atribuída na construção. Mudar o `id` para um hash mexeria em modelo que já roda em produção desde a Fase 20, para benefício nenhum nesta fase.
+
+Mas a exclusão é perigosa se for frouxa. "Comparar ignorando o que não bate" transformaria a verificação em teatro. Daí `VOLATILE_FIELDS`, uma lista **fixa, curta e documentada**, hoje com um único nome. Qualquer outro campo que passe a variar **quebra** a comparação — que é precisamente o aviso desejado. Há teste travando o conteúdo do conjunto, para que crescê-lo seja uma decisão consciente e não um reflexo diante de um teste vermelho.
+
+#### A armadilha central: o relógio
+
+`CexCexScanner.scan` recebe `now` e rejeita book stale. No replay, `now` precisa ser o `scanned_at` gravado.
+
+Se fosse o presente, todo book teria idade de dias e cairia por frescor. O replay devolveria zero rotas — e, pior, o resultado **se pareceria com uma resposta legítima**: "o mercado não tinha oportunidade nessa janela". Um defeito que se disfarça de conclusão é o pior tipo, e é por isso que os books do teste são datados de janeiro: com o relógio errado, ele falha.
+
+#### O que os testes provocam de propósito
+
+Um replay que só sabe concordar não serve de rede de segurança. Os testes que mais importam forçam divergência:
+
+- **relatório adulterado** — muda-se um `buy_vwap` gravado e a comparação precisa apontar o campo, com caminho;
+- **taxa diferente no cabeçalho** — reproduz-se uma gravação feita a 0,1% sob um cabeçalho de 2%, e o resultado precisa divergir. É o que prova que a tabela de taxas do cabeçalho **governa de fato** o recálculo; se o replay lesse taxa de outro lugar, trocar o cabeçalho não mudaria nada;
+- **motor que levanta** — vira `error` registrado no ciclo, não exceção escapando.
+
+#### Lacuna da 21A corrigida aqui
+
+O cabeçalho gravava `freshness_limit_ms` mas não `max_clock_skew_ms`, embora a folga de relógio faça parte da política e mude o veredito de frescor. Uma gravação não descrevia por inteiro as regras sob as quais foi produzida.
+
+`CexCexScanner.status()` passou a expor `freshness_clock_skew_ms`. Gravações anteriores a 14/08/2026 não trazem o campo, e o replay cai no default de 500 ms — que era o valor efetivo, porque a fábrica nunca configurou outro. É a primeira vez que a decisão de pôr a decodificação em `recording/`, e não no domínio, paga: a compatibilidade retroativa ficou onde devia.
+
+#### Verificação
+
+Além dos 27 testes, o encaixe foi exercido contra as venues reais: quatro ciclos coletados de Binance, OKX e Bybit, gravados pela 21A e reproduzidos pela 21B.
+
+```text
+ciclos reais gravados e reproduzidos: 4
+bateram: 4  |  divergiram: 0
+reproduzivel: True
+```
+
+**`ReplayReport.is_reproducible` exige ao menos um ciclo.** Gravação vazia devolve `False`: ausência de evidência não é evidência de reprodução, e tratá-la como sucesso deixaria um replay sobre nada passar despercebido.
+
 ### Pendências sem fase — UX de login e exposição da API
 
 Implementada em 12/08/2026 na branch `feature/auth-ux-and-docs-hardening`, merjada na `main` pelo commit `2ccfa3f` no mesmo dia e implantada no push seguinte. 997 testes antes, 1027 depois. Fecha as três pendências que a seção 23 listava sem fase atribuída e que já duravam dez dias.
@@ -2284,7 +2341,7 @@ Dividida em três incrementos, pelo mesmo motivo das fases 19 e 20: fase inteira
 
 **21A — formato canônico e gravação. CONCLUÍDA em 14/08/2026.** Lógica pura, sem rede. Detalhes na seção 5.
 
-**21B — replay determinístico.** Reexecutar o `CexCexScanner` sobre os ciclos gravados, com relógio injetado para que a checagem de frescor enxergue o instante gravado e não o presente — mesmo problema que `rate_limiter.py` e `backoff.py` resolveram injetando relógio. O critério de aceitação é o relatório recalculado bater com o `expected_report` gravado.
+**21B — replay determinístico. CONCLUÍDA em 14/08/2026.** Detalhes na seção 5.
 
 **21C — realismo e expected versus realized.** Latência entre decisão e execução, fills parciais, e a comparação entre o previsto e o que teria acontecido.
 
@@ -2617,8 +2674,8 @@ https://docs.stargate.finance/
 Leia integralmente o arquivo CLAUDE.md na raiz do projeto antes de agir.
 
 Estamos em C:\predarb-framework. A main está sincronizada com origin/main,
-mas o trabalho corrente está em feature/phase-21a-cycle-recording, ainda
-não merjada.
+mas o trabalho corrente está em feature/phase-21b-deterministic-replay,
+que contém as Fases 21A e 21B e ainda não foi merjada.
 
 A Fase 20 está concluída em todos os quatro incrementos e inteira em
 produção: as Fases 18 a 20C desde 03/08/2026 e a 20D desde 04/08/2026.
@@ -2653,8 +2710,9 @@ Primeiro:
 
 Não altere arquivos ainda.
 
-A Fase 21A (formato e gravação de ciclos) está pronta e não merjada. O
-próximo passo é a 21B, o replay determinístico.
+As Fases 21A (gravação) e 21B (replay determinístico) estão prontas e não
+merjadas. O próximo passo é a 21C: latência, fills parciais e a comparação
+entre expected e realized.
 Nenhuma execução real deverá ser habilitada sem autorização explícita e sem
 cumprir o checklist definido no CLAUDE.md.
 
