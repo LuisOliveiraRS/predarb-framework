@@ -367,6 +367,13 @@ class CexCexScanner:
             "freshness_limit_ms": str(
                 self.freshness.max_age_ms
             ),
+            # A folga de relogio faz parte da politica e muda o
+            # veredito de frescor. Sem ela no status, uma
+            # gravacao nao descreve as regras sob as quais foi
+            # produzida, e o replay reconstroi outra politica.
+            "freshness_clock_skew_ms": str(
+                self.freshness.max_clock_skew_ms
+            ),
             "known_fee_entries": len(self.fee_schedule),
             "market_data_only": True,
             "read_only": True,
