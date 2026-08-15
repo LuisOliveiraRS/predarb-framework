@@ -101,10 +101,15 @@ def build_funding_service(
         label="crypto_funding",
     )
 
+    # O monitor dispara venues x pares em paralelo, e o total
+    # ultrapassa a capacidade do balde com facilidade. Esperar a
+    # reposicao e o comportamento certo: recusar a propria
+    # requisicao nao protege a venue, so perde a serie.
     if client is not None:
         transport = HttpxRestTransport(
             client,
             rate_limiter=limiter,
+            wait_for_rate_limit=True,
         )
     else:
         timeout = float(
@@ -122,6 +127,7 @@ def build_funding_service(
         transport = HttpxRestTransport(
             client_factory=client_factory,
             rate_limiter=limiter,
+            wait_for_rate_limit=True,
         )
 
     sources: dict[str, Any] = {
