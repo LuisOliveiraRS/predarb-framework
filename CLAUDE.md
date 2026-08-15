@@ -16,7 +16,7 @@
 >
 > Em seguida, duas medições feitas com a 21C recém-pronta **redirecionaram o roadmap**, e estão registradas na seção 5. A arbitragem espacial CEX-CEX é estruturalmente inviável — 2,19 bps de edge no melhor de dezoito pares contra 40 bps de custo — e pares menos líquidos são piores, não melhores. Funding é a primeira mecânica medida que fecha a conta.
 >
-> Daí a **Fase 31**, acrescentada fora da ordem: monitor de funding e base. Os três incrementos — **31A** domínio e parsers, **31B** coletor e API, **31C** painel — estão prontos e **não merjados**, na branch `feature/phase-31c-funding-panel`. São **1282 testes aprovados**, mais 20 de integração. O monitor vem desligado por default.
+> Daí a **Fase 31**, acrescentada fora da ordem: monitor de funding e base. Os três incrementos — **31A** domínio e parsers, **31B** coletor e API, **31C** painel — foram merjados juntos na `main` pelo commit `a2bb55f`. São **1282 testes aprovados**, mais 20 de integração. O monitor vem **desligado por default** e está desligado em produção.
 
 ---
 
@@ -98,18 +98,19 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-feature/phase-31c-funding-panel
+main
 ```
 
-Branch aberta em 15/08/2026, descendente das branches da 31A e da 31B. Contém a **Fase 31 inteira**, e nenhum dos três incrementos foi merjado. Merjá-la leva os três juntos.
-
-Merges recentes na `main`, todos implantados pelo push seguinte:
+Todas as branches de feature já foram merjadas. Merges recentes, todos implantados pelo push seguinte:
 
 - `feature/auth-ux-and-docs-hardening`, das três pendências sem fase — merge `2ccfa3f` em 12/08/2026;
 - `fix/crypto-scanner-event-loop`, da correção do event loop do coletor cripto — merge `54fd4e2` em 13/08/2026;
 - `feature/venue-circuit-breaker`, do recuo diante do banimento de IP da Binance — merge `f3dc549` em 13/08/2026;
 - `feature/phase-21b-deterministic-replay`, com as Fases 21A e 21B juntas — merge `3f19507` em 14/08/2026;
-- `feature/phase-21c-friction-and-margin`, que fecha a Fase 21 — merge `27b38d0` em 14/08/2026.
+- `feature/phase-21c-friction-and-margin`, que fecha a Fase 21 — merge `27b38d0` em 14/08/2026;
+- `feature/phase-31c-funding-panel`, com a Fase 31 inteira — merge `a2bb55f` em 15/08/2026.
+
+As três fases 31A, 31B e 31C foram seguradas fora da `main` até estarem as três prontas, pelo mesmo motivo das 21A/21B: o payload do snapshot só foi exercitado de verdade quando o painel o consumiu.
 
 As 21A e 21B foram seguradas fora da `main` até estarem as duas prontas, de propósito: o formato da 21A só passou por um consumidor de verdade quando a 21B o reproduziu, e merjar antes seria congelar um formato ainda não exercido.
 
@@ -2982,9 +2983,7 @@ https://docs.stargate.finance/
 ```text
 Leia integralmente o arquivo CLAUDE.md na raiz do projeto antes de agir.
 
-Estamos em C:\predarb-framework. A main está sincronizada com origin/main,
-mas o trabalho corrente está em feature/phase-31c-funding-panel, que
-contém a Fase 31 inteira e ainda não foi merjada.
+Estamos em C:\predarb-framework, branch main, sincronizada com origin/main.
 
 A Fase 20 está concluída em todos os quatro incrementos e inteira em
 produção: as Fases 18 a 20C desde 03/08/2026 e a 20D desde 04/08/2026.
@@ -3025,7 +3024,7 @@ desligada por default.
 Duas medições depois dela redirecionaram o roadmap: arbitragem espacial
 CEX-CEX é estruturalmente inviável, e funding é a primeira mecânica que
 fecha a conta. Daí a Fase 31, acrescentada fora da ordem, agora completa
-nos três incrementos e ainda não merjada.
+nos três incrementos, merjada e em produção.
 
 O monitor de funding vem desligado por default. Ligá-lo em produção exige
 CRYPTO_FUNDING_ENABLED=true no Render, e o intervalo default é de 900
