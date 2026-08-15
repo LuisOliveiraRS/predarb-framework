@@ -16,7 +16,7 @@
 >
 > Em seguida, duas medições feitas com a 21C recém-pronta **redirecionaram o roadmap**, e estão registradas na seção 5. A arbitragem espacial CEX-CEX é estruturalmente inviável — 2,19 bps de edge no melhor de dezoito pares contra 40 bps de custo — e pares menos líquidos são piores, não melhores. Funding é a primeira mecânica medida que fecha a conta.
 >
-> Daí a **Fase 31**, acrescentada fora da ordem: monitor de funding e base. Os incrementos **31A** (domínio e parsers) e **31B** (coletor e API) estão prontos e **não merjados**, ambos na branch `feature/phase-31b-funding-collector`. Falta a **31C**, o painel. São **1266 testes aprovados**, mais 20 de integração.
+> Daí a **Fase 31**, acrescentada fora da ordem: monitor de funding e base. Os três incrementos — **31A** domínio e parsers, **31B** coletor e API, **31C** painel — estão prontos e **não merjados**, na branch `feature/phase-31c-funding-panel`. São **1282 testes aprovados**, mais 20 de integração. O monitor vem desligado por default.
 
 ---
 
@@ -98,10 +98,10 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-feature/phase-31b-funding-collector
+feature/phase-31c-funding-panel
 ```
 
-Branch aberta em 15/08/2026, descendente de `feature/phase-31a-funding-domain`. Contém as Fases 31A e 31B, e **nenhuma das duas foi merjada**. Merjá-la leva as duas juntas.
+Branch aberta em 15/08/2026, descendente das branches da 31A e da 31B. Contém a **Fase 31 inteira**, e nenhum dos três incrementos foi merjado. Merjá-la leva os três juntos.
 
 Merges recentes na `main`, todos implantados pelo push seguinte:
 
@@ -148,7 +148,7 @@ O arquivo `CLAUDE_CODE_PROMPT_INICIAL.txt` permanece fora do versionamento: dupl
 ### Última validação completa
 
 ```text
-1266 passed, 20 deselected, 2 warnings in 128.48s   (15/08/2026)
+1282 passed, 20 deselected, 2 warnings in 144.56s   (15/08/2026)
 git diff --check: aprovado
 node --check auth.js: sintaxe aprovada
 node --check dashboard.js: sintaxe aprovada
@@ -157,7 +157,7 @@ varredura de segredos no diff: nenhum indício
 integração: 11 passed (10 de venue smoke + 1 de event loop)
 ```
 
-Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, 1080 com os 41 do circuit breaker por venue, ambos em 13/08/2026, 1121 com os 41 da Fase 21A, 1148 com os 27 da 21B, 1184 com os 36 da 21C 1223 com os 39 da Fase 31A, em 14/08/2026, e **1266** com os 43 da 31B, em 15/08/2026. Mais **20** de integracao, fora da suite padrao: 10 de venue smoke, 1 de event loop e 9 de funding.
+Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, 1080 com os 41 do circuit breaker por venue, ambos em 13/08/2026, 1121 com os 41 da Fase 21A, 1148 com os 27 da 21B, 1184 com os 36 da 21C 1223 com os 39 da Fase 31A, em 14/08/2026, 1266 com os 43 da 31B e **1282** com os 16 da 31C, ambas em 15/08/2026. Mais **20** de integracao, fora da suite padrao: 10 de venue smoke, 1 de event loop e 9 de funding.
 
 Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a máquina, não o código. Rodar em lotes contorna:
 
@@ -166,7 +166,7 @@ Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a
 Get-ChildItem tests\test_*.py | Sort-Object Name
 ```
 
-O total esperado é **1266**, com 20 deselected.
+O total esperado é **1282**, com 20 deselected.
 
 Esse número já esteve errado duas vezes, das duas por motivos diferentes. Até 05/08/2026 este parágrafo dizia 981, contradizendo o bloco de validação três parágrafos acima, que dizia 996. E o próprio 996 estava defasado: a suíte rodada em 05/08/2026 devolveu 997, porque o commit `5c4e89d` acrescentou um teste ao arquivo da 20D **depois** de o total ter sido registrado.
 
@@ -1636,6 +1636,52 @@ LINK/USDT  BINANCE  8.00h   9.50%   11.9
 
 Os números **batem exatamente** com os do script avulso de 14/08/2026, o que é a evidência que interessa: o caminho produtivo calcula o mesmo que a medição que motivou a fase. Se divergissem, um dos dois estaria errado e não haveria como saber qual.
 
+### 31C — painel do monitor de funding
+
+Implementada em 15/08/2026. Fecha a Fase 31. 1266 testes antes, 1282 depois.
+
+```text
+dashboard/templates/dashboard.html   painel, navegacao, cache-buster
+dashboard/static/js/dashboard.js     bloco cryptoFundingState
+dashboard/static/css/dashboard.css   alertas, funding negativo
+tests/test_phase31c_funding_panel.py +16 testes
+```
+
+Mesma forma da 20D, incluindo as lições que ela registrou: o painel só lê `/snapshot` e `/status`, `401` e `403` têm mensagem própria separada de falha do monitor, desligado renderiza como configuração e não como erro, e a falha do `/status` não apaga o painel.
+
+#### Decisões próprias desta fase
+
+**Atualiza a cada 5 minutos, não 60 segundos.** O coletor roda a cada 15 minutos e o funding liquida a cada 8 horas. Atualizar no ritmo do scanner de books só redesenharia o mesmo retrato — e há teste proibindo `60000` no bloco, para que copiar o painel vizinho não traga o número junto.
+
+**Funding negativo é marcado em vermelho.** Basis invertido significa que quem está comprado no perpétuo **paga** em vez de receber, e um sinal de menos passa batido numa tabela cheia de percentuais. Foi o caso real do INJ nas três venues no dia da medição.
+
+**Série sem intervalo derivável ocupa a linha com o motivo**, não com um número. É a recusa da 31A propagada até a tela: anualizar com intervalo chutado erraria em silêncio, e o painel seria o último lugar onde alguém notaria.
+
+**`days_to_recover` nulo mostra "nunca"**, não um número grande. Um número grande sugeriria que bastaria esperar mais; quando o funding médio é negativo, a entrada jamais se paga.
+
+#### O teste de cache-busting deixou de fixar a versão
+
+O teste da 20D exigia literalmente `v=20d-crypto-1`, então esta fase o quebrou ao bumpar. Foi reescrito para ser agnóstico de fase: extrai a versão do JS e do CSS, exige que sejam **iguais** — bumpar só uma entrega metade do painel antigo — e que não estejam na lista de versões já aposentadas.
+
+A troca importa. Fixar a versão obriga a editar o teste a cada fase, e editar uma igualdade é gesto automático; acrescentar à lista de aposentadas é registrar o que saiu. A proteção sobrevive ao hábito.
+
+#### Validação
+
+```text
+node --check dashboard.js       sintaxe aprovada
+dashboard.js                    UTF-8 estrito, sem BOM
+
+painel renderizado com o monitor ligado, ciclo real:
+  BTC/USDT   OKX      8.00h   7,89%   14,3 dias
+  BTC/USDT   BINANCE  8.00h   6,90%   16,4
+  BTC/USDT   BYBIT    8.00h   4,57%   24,8
+  LINK/USDT  OKX      8.00h  10,69%   10,6
+  LINK/USDT  BINANCE  8.00h   9,50%   11,9
+  LINK/USDT  BYBIT    8.00h   5,62%   20,1
+
+snapshot 200 READY, 6 series, 0 erros, flags de execucao falsas
+```
+
 ### Pendências sem fase — UX de login e exposição da API
 
 Implementada em 12/08/2026 na branch `feature/auth-ux-and-docs-hardening`, merjada na `main` pelo commit `2ccfa3f` no mesmo dia e implantada no push seguinte. 997 testes antes, 1027 depois. Fecha as três pendências que a seção 23 listava sem fase atribuída e que já duravam dez dias.
@@ -2684,7 +2730,7 @@ Dividida em três incrementos, como as fases 19, 20 e 21:
 
 **31B — coletor e API. CONCLUÍDA em 15/08/2026.** Detalhes na seção 5.
 
-**31C — painel.** Mesma forma da 20D.
+**31C — painel. CONCLUÍDA em 15/08/2026.** Detalhes na seção 5.
 
 **Isto não é endosso da estratégia.** O basis só rende segurando posição, o que é execução — Fases 26 e 27, atrás do checklist da seção 26. E 7% ao ano está na faixa de aplicações sem risco de liquidação e sem capital preso em corretora; o excesso é fino. O valor de monitorar está nos **picos**, que duram dias e passam despercebidos sem coleta contínua.
 
@@ -2937,8 +2983,8 @@ https://docs.stargate.finance/
 Leia integralmente o arquivo CLAUDE.md na raiz do projeto antes de agir.
 
 Estamos em C:\predarb-framework. A main está sincronizada com origin/main,
-mas o trabalho corrente está em feature/phase-31b-funding-collector, que
-contém as Fases 31A e 31B e ainda não foi merjada.
+mas o trabalho corrente está em feature/phase-31c-funding-panel, que
+contém a Fase 31 inteira e ainda não foi merjada.
 
 A Fase 20 está concluída em todos os quatro incrementos e inteira em
 produção: as Fases 18 a 20C desde 03/08/2026 e a 20D desde 04/08/2026.
@@ -2978,13 +3024,14 @@ desligada por default.
 
 Duas medições depois dela redirecionaram o roadmap: arbitragem espacial
 CEX-CEX é estruturalmente inviável, e funding é a primeira mecânica que
-fecha a conta. Daí a Fase 31, acrescentada fora da ordem. A 31A (domínio
-e parsers) e a 31B (coletor e API) estão prontas e não merjadas; falta a
-31C, o painel.
+fecha a conta. Daí a Fase 31, acrescentada fora da ordem, agora completa
+nos três incrementos e ainda não merjada.
 
 O monitor de funding vem desligado por default. Ligá-lo em produção exige
 CRYPTO_FUNDING_ENABLED=true no Render, e o intervalo default é de 900
-segundos porque funding liquida a cada 8 horas.
+segundos porque funding liquida a cada 8 horas. Vale rever
+CRYPTO_FUNDING_PAIRS antes de ligar: o default traz os majors, mas a
+medição mostrou o funding interessante em LINK, DOGE e OP.
 Nenhuma execução real deverá ser habilitada sem autorização explícita e sem
 cumprir o checklist definido no CLAUDE.md.
 
