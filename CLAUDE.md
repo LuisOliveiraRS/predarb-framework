@@ -149,7 +149,7 @@ O arquivo `CLAUDE_CODE_PROMPT_INICIAL.txt` permanece fora do versionamento: dupl
 ### Última validação completa
 
 ```text
-1282 passed, 20 deselected, 2 warnings in 144.56s   (15/08/2026)
+1290 passed, 20 deselected, 2 warnings in 155.72s   (15/08/2026)
 git diff --check: aprovado
 node --check auth.js: sintaxe aprovada
 node --check dashboard.js: sintaxe aprovada
@@ -158,7 +158,7 @@ varredura de segredos no diff: nenhum indício
 integração: 11 passed (10 de venue smoke + 1 de event loop)
 ```
 
-Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, 1080 com os 41 do circuit breaker por venue, ambos em 13/08/2026, 1121 com os 41 da Fase 21A, 1148 com os 27 da 21B, 1184 com os 36 da 21C 1223 com os 39 da Fase 31A, em 14/08/2026, 1266 com os 43 da 31B e **1282** com os 16 da 31C, ambas em 15/08/2026. Mais **20** de integracao, fora da suite padrao: 10 de venue smoke, 1 de event loop e 9 de funding.
+Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, 1080 com os 41 do circuit breaker por venue, ambos em 13/08/2026, 1121 com os 41 da Fase 21A, 1148 com os 27 da 21B, 1184 com os 36 da 21C 1223 com os 39 da Fase 31A, em 14/08/2026, 1266 com os 43 da 31B, 1282 com os 16 da 31C e **1290** com os 8 da espera no limitador local, todas em 15/08/2026. Mais **20** de integracao, fora da suite padrao: 10 de venue smoke, 1 de event loop e 9 de funding.
 
 Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a máquina, não o código. Rodar em lotes contorna:
 
@@ -167,7 +167,7 @@ Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a
 Get-ChildItem tests\test_*.py | Sort-Object Name
 ```
 
-O total esperado é **1282**, com 20 deselected.
+O total esperado é **1290**, com 20 deselected.
 
 Esse número já esteve errado duas vezes, das duas por motivos diferentes. Até 05/08/2026 este parágrafo dizia 981, contradizendo o bloco de validação três parágrafos acima, que dizia 996. E o próprio 996 estava defasado: a suíte rodada em 05/08/2026 devolveu 997, porque o commit `5c4e89d` acrescentou um teste ao arquivo da 20D **depois** de o total ter sido registrado.
 
@@ -1682,6 +1682,29 @@ painel renderizado com o monitor ligado, ciclo real:
 
 snapshot 200 READY, 6 series, 0 erros, flags de execucao falsas
 ```
+
+### Defeito encontrado no pré-voo de ligar o funding — 15/08/2026
+
+Corrigido antes de ligar em produção, e o modo de descoberta é a lição: a checagem de pré-voo era conferir se os pares recomendados existiam como perpétuo nas três venues. Existiam — mas o ciclo devolveu **10 séries de 12 esperadas**, e os dois erros não eram da venue:
+
+```text
+BYBIT:OP/USDT   -> Limite local atingido. Aguarde 0.169s
+BYBIT:BTC/USDT  -> Limite local atingido. Aguarde 0.169s
+```
+
+Doze requisições disparadas em paralelo contra um balde de capacidade dez. **Determinístico, não intermitente**: perderíamos duas séries todo ciclo, em silêncio, e o painel mostraria dez linhas como se fosse o esperado.
+
+O scanner de books nunca expôs isso porque faz três requisições por ciclo. O monitor de funding multiplica venues por pares, e quatro pares já estouram o balde.
+
+**O defeito não era o limitador — era a reação a ele.** `HttpxRestTransport` recusava a própria requisição quando o próprio limitador preventivo negava. Isso não protege a venue de coisa alguma: só abre buraco no dado. A seção 19C1 justifica o limitador dizendo que *esperar localmente* é mais barato que ser bloqueado pela venue, e recusar não é esperar.
+
+Correção: `wait_for_rate_limit`, opt-in no transporte. Em modo de espera, aguarda o balde repor e segue; fora dele, o comportamento anterior é preservado, então o scanner de books não mudou. A espera é **limitada** por `maximum_wait_seconds` — sem teto, uma configuração absurda travaria o ciclo inteiro em silêncio, trocando um defeito visível por um pior.
+
+Verificação: 12 de 12 séries, zero erros, 1,36 s de ciclo.
+
+Há teste reproduzindo a forma exata do defeito — doze corrotinas em paralelo contra um balde de dez — e outro garantindo que a espera local **não** mascara `418` da venue. Os dois lados importam: esperar por conta própria é certo, engolir recusa da venue não.
+
+O relógio do balde é injetado nos testes, e `asyncio.sleep` é substituído por um avanço do relógio. Limitador testado esperando de verdade não é testado.
 
 ### Pendências sem fase — UX de login e exposição da API
 
