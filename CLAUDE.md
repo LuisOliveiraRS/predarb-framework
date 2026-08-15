@@ -12,7 +12,7 @@
 >
 > Em **13/08/2026** foi corrigido o defeito de event loop que a ativação do scanner cripto revelou, merjado pelo commit `54fd4e2`. Em seguida, o mesmo dia trouxe um segundo achado — a Binance baniu o IP compartilhado do Render com `HTTP 418` — e a resposta foi o **circuit breaker por venue**, merjado pelo commit `f3dc549`.
 >
-> Em **14/08/2026** foi feita a Fase 21 inteira. Os incrementos **21A** (formato e gravação) e **21B** (replay determinístico) foram merjados na `main` pelo commit `3f19507`; a **21C** (fricção, margem e persistência) está pronta e **não merjada**. São **1184 testes aprovados**, mais 11 de integração.
+> Em **14/08/2026** a Fase 21 foi feita inteira e está **toda merjada**: **21A** (formato e gravação) e **21B** (replay determinístico) pelo commit `3f19507`, e **21C** (fricção, margem e persistência) pelo `27b38d0`. São **1184 testes aprovados**, mais 11 de integração.
 >
 > Achado da 21C que orienta o que vem a seguir: sobre dados reais, o déficit até a viabilidade é de ~41 bps contra ~30 bps de custo configurado, e é **estável** entre ciclos. O gargalo é custo, não velocidade — o que aponta para a Fase 25 e não para trocar REST por WebSocket.
 
@@ -96,17 +96,16 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-feature/phase-21c-friction-and-margin
+main
 ```
 
-Branch aberta em 14/08/2026 para a Fase 21C, que fecha a Fase 21. Ainda **não merjada**.
-
-Merges recentes na `main`, todos implantados pelo push seguinte:
+Todas as branches de feature já foram merjadas. Merges recentes, todos implantados pelo push seguinte:
 
 - `feature/auth-ux-and-docs-hardening`, das três pendências sem fase — merge `2ccfa3f` em 12/08/2026;
 - `fix/crypto-scanner-event-loop`, da correção do event loop do coletor cripto — merge `54fd4e2` em 13/08/2026;
 - `feature/venue-circuit-breaker`, do recuo diante do banimento de IP da Binance — merge `f3dc549` em 13/08/2026;
-- `feature/phase-21b-deterministic-replay`, com as Fases 21A e 21B juntas — merge `3f19507` em 14/08/2026.
+- `feature/phase-21b-deterministic-replay`, com as Fases 21A e 21B juntas — merge `3f19507` em 14/08/2026;
+- `feature/phase-21c-friction-and-margin`, que fecha a Fase 21 — merge `27b38d0` em 14/08/2026.
 
 As 21A e 21B foram seguradas fora da `main` até estarem as duas prontas, de propósito: o formato da 21A só passou por um consumidor de verdade quando a 21B o reproduziu, e merjar antes seria congelar um formato ainda não exercido.
 
@@ -2760,9 +2759,7 @@ https://docs.stargate.finance/
 ```text
 Leia integralmente o arquivo CLAUDE.md na raiz do projeto antes de agir.
 
-Estamos em C:\predarb-framework. A main está sincronizada com origin/main,
-mas o trabalho corrente está em feature/phase-21c-friction-and-margin,
-ainda não merjada.
+Estamos em C:\predarb-framework, branch main, sincronizada com origin/main.
 
 A Fase 20 está concluída em todos os quatro incrementos e inteira em
 produção: as Fases 18 a 20C desde 03/08/2026 e a 20D desde 04/08/2026.
@@ -2797,8 +2794,10 @@ Primeiro:
 
 Não altere arquivos ainda.
 
-A Fase 21 está inteira feita. As 21A e 21B estão merjadas e em produção,
-com a gravação desligada por default; a 21C está pronta e não merjada.
+A Fase 21 está inteira feita, merjada e em produção, com a gravação
+desligada por default. O próximo passo do roadmap é a Fase 22, mas o
+achado da 21C sugere considerar a Fase 25 antes: o gargalo medido é
+custo, e é a 25 que traz taxa efetiva por conta.
 Nenhuma execução real deverá ser habilitada sem autorização explícita e sem
 cumprir o checklist definido no CLAUDE.md.
 
