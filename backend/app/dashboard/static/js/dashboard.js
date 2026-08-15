@@ -631,6 +631,7 @@ const DASHBOARD_VIEWS = {
     "opportunities-panel": "Oportunidades",
     "real-radar-panel": "Radar Real",
     "crypto-scanner-panel": "Scanner Cripto",
+    "crypto-funding-panel": "Monitor de Funding",
     "orders-panel": "Ordens",
     "positions-panel": "Posições",
     "paper-panel": "Conta Paper",
@@ -1678,3 +1679,415 @@ function initializeCryptoScanner() {
 }
 
 initializeCryptoScanner();
+
+// --- Monitor de funding (Fase 31C) -------------------------
+//
+// Lê apenas /crypto/funding/snapshot e /crypto/funding/status.
+// Não existe rota de coleta aqui, e não deve existir: a lição
+// da Fase 17 é que coleta por acesso liga a carga upstream ao
+// tráfego do painel em vez do intervalo configurado.
+//
+// O intervalo de atualização é de 5 minutos, não 60 segundos
+// como o scanner de books: funding liquida a cada 8 horas, e o
+// coletor roda a cada 15 minutos. Atualizar mais rápido que o
+// coletor só redesenharia o mesmo retrato.
+
+const cryptoFundingState = {
+  loading: false,
+  timer: null,
+};
+
+function cryptoFundingText(id, value) {
+  const node = document.getElementById(id);
+
+  if (node) {
+    node.textContent = value;
+  }
+}
+
+// Decimal chega como string. Number entra só para arredondar a
+// exibição; o payload permanece intacto.
+function cryptoFundingPercent(value, digits = 2) {
+  if (value === null || value === undefined) {
+    return "—";
+  }
+
+  const parsed = Number(value);
+
+  if (!Number.isFinite(parsed)) {
+    return String(value);
+  }
+
+  return `${parsed.toFixed(digits)}%`;
+}
+
+function cryptoFundingRate(value) {
+  if (value === null || value === undefined) {
+    return "—";
+  }
+
+  const parsed = Number(value);
+
+  if (!Number.isFinite(parsed)) {
+    return String(value);
+  }
+
+  return `${(parsed * 100).toFixed(4)}%`;
+}
+
+function cryptoFundingDays(value) {
+  if (value === null || value === undefined) {
+    // Funding não positivo: a entrada nunca se paga. Um número
+    // grande sugeriria que bastaria esperar mais.
+    return "nunca";
+  }
+
+  const parsed = Number(value);
+
+  if (!Number.isFinite(parsed)) {
+    return String(value);
+  }
+
+  return parsed.toFixed(1);
+}
+
+function cryptoFundingCell(row, value) {
+  const cell = document.createElement("td");
+  cell.textContent = value;
+  row.appendChild(cell);
+
+  return cell;
+}
+
+function renderCryptoFundingAlerts(messages) {
+  const alerts = document.getElementById(
+    "crypto-funding-alerts",
+  );
+
+  if (!alerts) {
+    return;
+  }
+
+  alerts.innerHTML = "";
+
+  if (messages.length === 0) {
+    alerts.hidden = true;
+
+    return;
+  }
+
+  messages.forEach((message) => {
+    const line = document.createElement("p");
+    line.textContent = message;
+    alerts.appendChild(line);
+  });
+
+  alerts.hidden = false;
+}
+
+function renderCryptoFundingRows(entries) {
+  const body = document.getElementById(
+    "crypto-funding-body",
+  );
+
+  if (!body) {
+    return;
+  }
+
+  body.innerHTML = "";
+
+  if (entries.length === 0) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+
+    cell.colSpan = 10;
+    cell.textContent =
+      "Nenhuma série de funding no último ciclo.";
+    row.appendChild(cell);
+    body.appendChild(row);
+
+    return;
+  }
+
+  entries.forEach((entry) => {
+    const row = document.createElement("tr");
+
+    cryptoFundingCell(row, entry.pair || "—");
+    cryptoFundingCell(row, entry.venue_id || "—");
+
+    // Série curta demais não anualiza: o motivo ocupa a linha
+    // em vez de um número inventado.
+    if (entry.interval_error) {
+      cryptoFundingCell(row, "—");
+
+      const cell = document.createElement("td");
+      cell.colSpan = 7;
+      cell.textContent = String(entry.interval_error);
+      row.appendChild(cell);
+
+      cryptoFundingCell(
+        row,
+        String(entry.sample_size ?? 0),
+      );
+      body.appendChild(row);
+
+      return;
+    }
+
+    cryptoFundingCell(
+      row,
+      `${entry.interval_hours || "?"}h`,
+    );
+    cryptoFundingCell(
+      row,
+      cryptoFundingRate(entry.latest_rate),
+    );
+    cryptoFundingCell(
+      row,
+      cryptoFundingRate(entry.mean_rate),
+    );
+    cryptoFundingCell(
+      row,
+      cryptoFundingRate(entry.median_rate),
+    );
+
+    const annual = cryptoFundingCell(
+      row,
+      cryptoFundingPercent(entry.annualized_percent),
+    );
+
+    if (Number(entry.annualized_percent) < 0) {
+      annual.classList.add("crypto-funding-negative");
+    }
+
+    cryptoFundingCell(
+      row,
+      cryptoFundingPercent(
+        entry.annualized_percent_median,
+      ),
+    );
+    cryptoFundingCell(
+      row,
+      cryptoFundingDays(entry.days_to_recover),
+    );
+    cryptoFundingCell(
+      row,
+      String(entry.sample_size ?? 0),
+    );
+
+    body.appendChild(row);
+  });
+}
+
+function renderCryptoFundingDisabled(payload) {
+  cryptoFundingText("crypto-funding-series", "0");
+  cryptoFundingText("crypto-funding-best", "—");
+  cryptoFundingText("crypto-funding-cost", "—");
+  renderCryptoFundingRows([]);
+  renderCryptoFundingAlerts([]);
+
+  cryptoFundingText(
+    "crypto-funding-status",
+    payload?.detail
+      ? `Monitor desligado. ${payload.detail}`
+      : "Monitor de funding desligado.",
+  );
+}
+
+function renderCryptoFunding(payload, status) {
+  const entries = Array.isArray(payload.entries)
+    ? payload.entries
+    : [];
+  const ranking = Array.isArray(payload.ranking)
+    ? payload.ranking
+    : [];
+
+  cryptoFundingText(
+    "crypto-funding-series",
+    String(payload.series_count ?? entries.length),
+  );
+
+  const best = ranking[0];
+
+  cryptoFundingText(
+    "crypto-funding-best",
+    best
+      ? `${cryptoFundingPercent(
+          best.annualized_percent,
+        )} · ${best.pair} ${best.venue_id}`
+      : "—",
+  );
+
+  cryptoFundingText(
+    "crypto-funding-cost",
+    cryptoFundingRate(payload.cost_ratio),
+  );
+
+  cryptoFundingText(
+    "crypto-funding-cycles",
+    String(status.cycles ?? 0),
+  );
+  cryptoFundingText(
+    "crypto-funding-failures",
+    String(status.failures ?? 0),
+  );
+  cryptoFundingText(
+    "crypto-funding-venues",
+    String((payload.venues || []).length),
+  );
+  cryptoFundingText(
+    "crypto-funding-last-status",
+    String(status.last_status ?? payload.status ?? "—"),
+  );
+
+  renderCryptoFundingRows(entries);
+
+  const errors = payload.venue_errors || {};
+
+  renderCryptoFundingAlerts(
+    Object.keys(errors).map(
+      (key) => `${key}: ${errors[key]}`,
+    ),
+  );
+
+  let summary;
+
+  if (payload.status === "WARMING_UP") {
+    summary = "Aguardando o primeiro ciclo do monitor.";
+  } else if (entries.length === 0) {
+    summary = "Nenhuma série coletada neste ciclo.";
+  } else {
+    summary =
+      `${entries.length} série(s) de funding. ` +
+      "Rendimento observado não é promessa: o basis exige " +
+      "manter posição e carrega risco de liquidação.";
+  }
+
+  cryptoFundingText("crypto-funding-status", summary);
+}
+
+async function cryptoFundingFetch(path) {
+  const response = await fetch(path, {
+    method: "GET",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: {
+      Accept: "application/json",
+    },
+  });
+
+  // 401/403 são sessão ausente ou sem MFA, não falha do
+  // monitor. Colapsar as duas causas repetiria aqui o defeito
+  // de mensagem única já registrado no login.
+  if (
+    response.status === 401 ||
+    response.status === 403
+  ) {
+    const error = new Error(
+      "Sessão expirada ou sem MFA. " +
+        "Entre novamente para ver o monitor de funding.",
+    );
+
+    error.isAuthError = true;
+
+    throw error;
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      `Monitor respondeu HTTP ${response.status}`,
+    );
+  }
+
+  return response.json();
+}
+
+async function refreshCryptoFunding() {
+  if (cryptoFundingState.loading) {
+    return;
+  }
+
+  const button = document.getElementById(
+    "crypto-funding-refresh",
+  );
+
+  cryptoFundingState.loading = true;
+
+  if (button) {
+    button.disabled = true;
+  }
+
+  cryptoFundingText(
+    "crypto-funding-status",
+    "Atualizando monitor de funding...",
+  );
+
+  try {
+    const payload = await cryptoFundingFetch(
+      "/crypto/funding/snapshot",
+    );
+
+    if (payload.status === "DISABLED") {
+      renderCryptoFundingDisabled(payload);
+      cryptoFundingText(
+        "crypto-funding-last-status",
+        "DISABLED",
+      );
+
+      return;
+    }
+
+    // O status é complementar: se falhar, o retrato ainda vale
+    // e o painel não deve ficar em branco por causa dele.
+    let status = {};
+
+    try {
+      status = await cryptoFundingFetch(
+        "/crypto/funding/status",
+      );
+    } catch (statusError) {
+      status = {
+        last_status: "STATUS_INDISPONÍVEL",
+      };
+    }
+
+    renderCryptoFunding(payload, status);
+  } catch (error) {
+    renderCryptoFundingAlerts([]);
+
+    cryptoFundingText(
+      "crypto-funding-status",
+      error?.isAuthError
+        ? String(error.message)
+        : "Não foi possível atualizar o funding: " +
+            String(error?.message || error),
+    );
+  } finally {
+    cryptoFundingState.loading = false;
+
+    if (button) {
+      button.disabled = false;
+    }
+  }
+}
+
+function initializeCryptoFunding() {
+  const button = document.getElementById(
+    "crypto-funding-refresh",
+  );
+
+  if (!button) {
+    return;
+  }
+
+  button.addEventListener("click", refreshCryptoFunding);
+
+  refreshCryptoFunding();
+
+  cryptoFundingState.timer = window.setInterval(
+    refreshCryptoFunding,
+    300000,
+  );
+}
+
+initializeCryptoFunding();
