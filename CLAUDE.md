@@ -2749,6 +2749,7 @@ Somente após autorização explícita e checklist completo.
 
 Pré-condições:
 
+- **base regulatória respondida** — ver abaixo;
 - auditoria;
 - subconta dedicada;
 - saque desativado;
@@ -2760,6 +2761,25 @@ Pré-condições:
 - capital mínimo;
 - rollback;
 - aprovação manual inicial.
+
+#### Pré-requisito regulatório das Fases 26 e 27 — CMN 5.298
+
+Levantado em 15/08/2026 por um achado externo, trazido do QuantumEdge, projeto irmão. Não descreve nada construído aqui, e **não é parecer jurídico** — o que ele afirma é que a pergunta não constava deste documento, e recomenda respondê-la antes do canary e não depois.
+
+A pergunta: **a Fase 31 embolsa funding ficando vendido no perpétuo, e isso é operar derivativo.** A seção 5 já lista "liquidação da perna vendida" entre os riscos, o que é a mesma constatação por outro caminho. A base regulatória que sustenta o projeto irmão é estreita e declarada — cripto **à vista** não está na Resolução CMN 5.298 — e não se estende sozinha a derivativo offshore para residente no Brasil.
+
+**A distinção que decide o que fica bloqueado:** a Fase 31 entregou um **monitor read-only**, que lê taxa pública e desenha num painel. Não abre posição, não fica vendido em nada e não opera derivativo. Ligar `CRYPTO_FUNDING_ENABLED` é decisão de coleta de dados. O que o achado acrescenta é pré-requisito às **Fases 26 e 27**, que é onde a posição existiria — e cai dentro do checklist da seção 26, que já barra execução por outros motivos.
+
+O achado veio com dois pontos de medição, e **os dois foram conferidos contra este código em 15/08/2026, sem exigir correção**:
+
+- **9 dos 40 perpétuos USDT mais líquidos da Binance cobram de 4 em 4 horas, não de 8 em 8.** Anualizar assumindo 8h uniformes subestimaria esses nove pela metade. Não nos atinge: `derive_interval_hours` deriva o intervalo dos próprios timestamps por mediana e levanta `FundingIntervalUnknownError` em vez de chutar. Não há `8` assumido em `funding/models.py`. É a decisão da 31A pagando exatamente o cenário para o qual foi tomada — o achado **confirma** a escolha em vez de expor defeito. LINK, DOGE e INJ, os três destacados na seção 5, são todos de 8h, então nenhum número já registrado muda;
+- **`3 × 0,0001` dá `0,00030000000000000003` em ponto flutuante**, e comparar sem folga inflou uma contagem de eventos de 177 para 467 no projeto irmão. Não nos atinge: o domínio é `Decimal` inteiro e a seção 28 recusa `float` em valor financeiro. O único `float` no caminho é o `total_seconds()` do `timedelta`, atravessado por `Decimal(str(...))` — a forma segura, não `Decimal(float)` — e o `quantize(INTERVAL_QUANTUM)` ainda absorve o jitter de milissegundos da Binance.
+
+Dois achados externos independentes bateram nas duas decisões estruturais da 31A e as duas seguraram. É o argumento mais forte que temos a favor de derivar em vez de assumir, e de recusar `float` em vez de convertê-lo.
+
+Não transfere do projeto irmão: o resultado direcional dele testou financiamento extremo como **sinal de reversão**, mecanismo diferente do carrego de funding medido aqui.
+
+O documento completo do achado é `REGULATORIO-BR-CMN-5298.md`, hoje na branch **`docs/restricao-regulatoria-br`** — ainda **não merjada** na `main`. Quem procurar o arquivo na `main` não vai encontrá-lo; é decisão em aberto se ele deve ser merjado.
 
 ### Fase 28 — DEX devnet/testnet/fork
 
@@ -2797,6 +2817,8 @@ Dividida em três incrementos, como as fases 19, 20 e 21:
 **31C — painel. CONCLUÍDA em 15/08/2026.** Detalhes na seção 5.
 
 **Isto não é endosso da estratégia.** O basis só rende segurando posição, o que é execução — Fases 26 e 27, atrás do checklist da seção 26. E 7% ao ano está na faixa de aplicações sem risco de liquidação e sem capital preso em corretora; o excesso é fino. O valor de monitorar está nos **picos**, que duram dias e passam despercebidos sem coleta contínua.
+
+Desde 15/08/2026 há mais um pré-requisito antes daquelas fases, e ele não é técnico: **segurar essa posição é ficar vendido em perpétuo, ou seja, operar derivativo**, e a base regulatória para derivativo offshore de residente no Brasil não consta deste documento. Ver a Fase 27, adiante nesta seção. Não afeta o monitor, que é read-only.
 
 ---
 
@@ -2917,7 +2939,10 @@ Após restart:
 [ ] autorização explícita
 [ ] canary limitado
 [ ] rollback operacional
+[ ] base regulatória respondida (CMN 5.298, derivativo offshore)
 ```
+
+O último item entrou em 15/08/2026 e é o único do checklist que **não se resolve escrevendo código**. Vale para qualquer estratégia que fique vendida em perpétuo, o que inclui o carrego de funding da Fase 31. Detalhes e o que já foi conferido estão na seção 23, sob a Fase 27.
 
 ---
 
