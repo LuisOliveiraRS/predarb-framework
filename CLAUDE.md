@@ -12,7 +12,9 @@
 >
 > Em **13/08/2026** foi corrigido o defeito de event loop que a ativação do scanner cripto revelou, merjado pelo commit `54fd4e2`. Em seguida, o mesmo dia trouxe um segundo achado — a Binance baniu o IP compartilhado do Render com `HTTP 418` — e a resposta foi o **circuit breaker por venue**, merjado pelo commit `f3dc549`.
 >
-> Em **14/08/2026** começou a Fase 21. Os incrementos **21A** (formato e gravação de ciclos) e **21B** (replay determinístico) foram merjados juntos na `main` pelo commit `3f19507`. Falta a **21C**, de realismo de execução. São **1148 testes aprovados**, mais 11 de integração.
+> Em **14/08/2026** foi feita a Fase 21 inteira. Os incrementos **21A** (formato e gravação) e **21B** (replay determinístico) foram merjados na `main` pelo commit `3f19507`; a **21C** (fricção, margem e persistência) está pronta e **não merjada**. São **1184 testes aprovados**, mais 11 de integração.
+>
+> Achado da 21C que orienta o que vem a seguir: sobre dados reais, o déficit até a viabilidade é de ~41 bps contra ~30 bps de custo configurado, e é **estável** entre ciclos. O gargalo é custo, não velocidade — o que aponta para a Fase 25 e não para trocar REST por WebSocket.
 
 ---
 
@@ -94,10 +96,12 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-main
+feature/phase-21c-friction-and-margin
 ```
 
-Todas as branches de feature já foram merjadas. Merges recentes, todos implantados pelo push seguinte:
+Branch aberta em 14/08/2026 para a Fase 21C, que fecha a Fase 21. Ainda **não merjada**.
+
+Merges recentes na `main`, todos implantados pelo push seguinte:
 
 - `feature/auth-ux-and-docs-hardening`, das três pendências sem fase — merge `2ccfa3f` em 12/08/2026;
 - `fix/crypto-scanner-event-loop`, da correção do event loop do coletor cripto — merge `54fd4e2` em 13/08/2026;
@@ -141,7 +145,7 @@ O arquivo `CLAUDE_CODE_PROMPT_INICIAL.txt` permanece fora do versionamento: dupl
 ### Última validação completa
 
 ```text
-1148 passed, 11 deselected, 2 warnings in 182.41s   (14/08/2026)
+1184 passed, 11 deselected, 2 warnings in 96.81s    (14/08/2026)
 git diff --check: aprovado
 node --check auth.js: sintaxe aprovada
 node --check dashboard.js: sintaxe aprovada
@@ -150,7 +154,7 @@ varredura de segredos no diff: nenhum indício
 integração: 11 passed (10 de venue smoke + 1 de event loop)
 ```
 
-Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, 1080 com os 41 do circuit breaker por venue, ambos em 13/08/2026, 1121 com os 41 da Fase 21A e **1148** com os 27 da 21B, ambas em 14/08/2026. Mais 11 de integracao, fora da suite padrao.
+Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, 1080 com os 41 do circuit breaker por venue, ambos em 13/08/2026, 1121 com os 41 da Fase 21A, 1148 com os 27 da 21B e **1184** com os 36 da 21C, todas em 14/08/2026. Mais 11 de integracao, fora da suite padrao.
 
 Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a máquina, não o código. Rodar em lotes contorna:
 
@@ -159,7 +163,7 @@ Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a
 Get-ChildItem tests\test_*.py | Sort-Object Name
 ```
 
-O total esperado é **1148**, com 11 deselected.
+O total esperado é **1184**, com 11 deselected.
 
 Esse número já esteve errado duas vezes, das duas por motivos diferentes. Até 05/08/2026 este parágrafo dizia 981, contradizendo o bloco de validação três parágrafos acima, que dizia 996. E o próprio 996 estava defasado: a suíte rodada em 05/08/2026 devolveu 997, porque o commit `5c4e89d` acrescentou um teste ao arquivo da 20D **depois** de o total ter sido registrado.
 
@@ -1390,6 +1394,90 @@ reproduzivel: True
 
 **`ReplayReport.is_reproducible` exige ao menos um ciclo.** Gravação vazia devolve `False`: ausência de evidência não é evidência de reprodução, e tratá-la como sucesso deixaria um replay sobre nada passar despercebido.
 
+### 21C — fricção, margem e persistência
+
+Implementada em 14/08/2026, em `backend/app/crypto_arbitrage/replay/`. Lógica pura, sem rede: 1148 testes antes, 1184 depois.
+
+```text
+replay/friction.py     FrictionModel, apply_friction,
+                       apply_friction_to_books
+replay/margin.py       RouteMargin, CycleMargin, MarginReport,
+                       route_margin, cycle_margin, margin_report,
+                       margin_report_for_file
+replay/persistence.py  RoutePersistence, PersistenceReport,
+                       compare_consecutive_cycles,
+                       persistence_report,
+                       persistence_report_for_file
+```
+
+#### Por que o alvo mudou
+
+O roadmap pedia "latência/fills parciais" e "expected versus realized". Nenhum dos dois é entregável como escrito, e vale registrar por quê antes que alguém tente de novo.
+
+**Latência não é replayável com estes dados.** A gravação é de sessenta segundos; latência de execução é de centenas de milissegundos. O book de duzentos milissegundos após a decisão não existe no arquivo e não vai existir neste formato. Qualquer número apresentado como "o que teria acontecido" seria invenção com aparência de medição — o mecanismo exato pelo qual backtests prometem lucro que a execução não entrega.
+
+**"Expected versus realized" não tem o que comparar.** O scanner encontra **zero** rotas lucrativas em produção, então não existe `expected` de lucro para confrontar com nada.
+
+O que os dados suportam são três perguntas, e os módulos têm o nome delas. Nenhum se chama `realized`.
+
+#### `friction.py` — quanta fricção mata a rota
+
+Modelo paramétrico com três premissas declaradas: `adverse_move_ratio` (o preço move contra nós), `depth_loss_ratio` (parte da profundidade exibida não é real) e `skipped_levels` (atores mais rápidos consumiram o topo).
+
+Não mede o passado; mede a robustez da conclusão.
+
+**Invariante central: fricção nunca melhora uma rota.** Asks só sobem, bids só descem, profundidade só diminui. Um modelo de estresse capaz de criar oportunidade estaria errado por construção, e há teste percorrendo vários níveis de fricção exigindo lucro monotonicamente não-crescente.
+
+Efeito colateral útil dessa escolha: como asks sobem e bids descem, o spread só alarga e **o book degradado nunca cruza**, então a validação do domínio continua valendo sobre ele.
+
+A fricção degrada **as duas pontas** do book. Um book gravado é usado tanto como compra quanto como venda por pares ordenados diferentes; degradar só um lado tornaria a fricção dependente do papel.
+
+#### `margin.py` — quão longe da viabilidade
+
+A pergunta que substitui o expected-versus-realized, e que é mais útil: um déficit de dois centavos e um de duzentos dólares são a mesma linha "Nenhuma ineficiência líquida" no painel, e significam coisas completamente diferentes.
+
+`RejectedRoute` guarda apenas venues, motivo e estágio — **não** o `ProfitBreakdown`. Os números das rotas descartadas não existem na gravação. Mas os books existem, e é deles que o módulo recalcula tudo, para todos os pares ordenados, independentemente do que o scanner decidiu guardar.
+
+`shortfall` devolve `None`, não zero, quando a rota nem é calculável — book raso, taxa desconhecida. Zero seria indistinguível de "faltou exatamente nada".
+
+#### `persistence.py` — a diferença sobreviveu ao ciclo seguinte
+
+Único dos três que usa **dado real** em vez de premissa: recalcula a rota do ciclo `n` com os books do ciclo `n+1`.
+
+Não é latência, e o módulo diz isso na primeira linha. Sessenta segundos é ordens de grandeza acima de qualquer latência realista. O que se mede é durabilidade.
+
+Usa **mediana**, não média: amostra pequena com um ciclo de book raso teria a média dominada pelo extremo.
+
+Preserva os índices originais dos ciclos, porque gravação amostrada tem buracos deliberados — com `every_n_cycles=3`, ciclos consecutivos no arquivo estão a três minutos, não a um.
+
+#### O que a análise disse sobre os dados reais
+
+Rodada sobre quatro ciclos gravados de Binance, OKX e Bybit, `BTC/USDT`, quantidade `0.01`:
+
+```text
+sem friccao          4 ciclos, 0 com rota viavel
+                     melhor deficit: 2.49 USDT
+                     BINANCE->OKX   2.4902
+                     BYBIT->OKX     2.4910
+                     BINANCE->BYBIT 2.5161
+
+friccao 10bps + 20%  melhor deficit: 3.75 USDT
+perda de profundidade
+
+persistencia         18 rotas comparadas, 0 viaveis
+                     mediana da variacao do deficit: 0
+```
+
+Duas leituras que só a 21C tornou possíveis:
+
+**O déficit é de ~2,49 USDT sobre um notional de ~600 USDT, ou cerca de 41 bps.** Os custos configurados somam 30 bps — 0,1% de taxa taker em cada perna, mais 5 bps de slippage e 5 bps de buffer. Ou seja, as venues estão alinhadas dentro de poucos bps, e **o custo domina o resultado**. As três melhores rotas ficam a menos de três centavos umas das outras, o que reforça que não há uma venue descolada; há um piso de custo.
+
+**A mediana da variação do déficit entre ciclos consecutivos é zero.** A margem é estável ao longo do tempo, não oscilante.
+
+Isso responde uma pergunta que estava em aberto desde a Fase 20B: **o gargalo é custo, não velocidade.** Trocar REST por WebSocket — que está implementado e parado desde a 19C2 — reduziria latência, e a latência não é o que separa estas rotas da viabilidade. Só taxa efetiva menor mudaria o resultado, o que aponta para a Fase 25, de contas privadas com taxa por conta, e não para mudança de transporte.
+
+A amostra é de quatro ciclos e um par. Não sustenta conclusão sobre outros regimes de mercado, e o caminho para ampliar é gravação contínua — que exige persistência em banco, deixada de fora da 21A por decisão registrada.
+
 ### Pendências sem fase — UX de login e exposição da API
 
 Implementada em 12/08/2026 na branch `feature/auth-ux-and-docs-hardening`, merjada na `main` pelo commit `2ccfa3f` no mesmo dia e implantada no push seguinte. 997 testes antes, 1027 depois. Fecha as três pendências que a seção 23 listava sem fase atribuída e que já duravam dez dias.
@@ -2342,7 +2430,7 @@ Dividida em três incrementos, pelo mesmo motivo das fases 19 e 20: fase inteira
 
 **21B — replay determinístico. CONCLUÍDA em 14/08/2026.** Detalhes na seção 5.
 
-**21C — realismo e expected versus realized.** Latência entre decisão e execução, fills parciais, e a comparação entre o previsto e o que teria acontecido.
+**21C — fricção, margem e persistência. CONCLUÍDA em 14/08/2026.** Entregue com alvo diferente do planejado, e a mudança está justificada na seção 5: o roadmap pedia "expected versus realized", que não tem o que comparar, e replay de latência que os dados não suportam.
 
 Objetivo acordado em 14/08/2026: **verificar o motor**, não pesquisar o mercado. Ou seja, provar determinismo e ganhar rede de segurança para refatorar o cálculo de lucratividade. Varredura de semanas para procurar janelas lucrativas exigiria gravação contínua em produção e persistência em banco, e ficou fora por ora.
 
@@ -2672,7 +2760,9 @@ https://docs.stargate.finance/
 ```text
 Leia integralmente o arquivo CLAUDE.md na raiz do projeto antes de agir.
 
-Estamos em C:\predarb-framework, branch main, sincronizada com origin/main.
+Estamos em C:\predarb-framework. A main está sincronizada com origin/main,
+mas o trabalho corrente está em feature/phase-21c-friction-and-margin,
+ainda não merjada.
 
 A Fase 20 está concluída em todos os quatro incrementos e inteira em
 produção: as Fases 18 a 20C desde 03/08/2026 e a 20D desde 04/08/2026.
@@ -2707,9 +2797,8 @@ Primeiro:
 
 Não altere arquivos ainda.
 
-As Fases 21A (gravação) e 21B (replay determinístico) estão merjadas e em
-produção, com a gravação desligada por default. O próximo passo é a 21C:
-latência, fills parciais e a comparação entre expected e realized.
+A Fase 21 está inteira feita. As 21A e 21B estão merjadas e em produção,
+com a gravação desligada por default; a 21C está pronta e não merjada.
 Nenhuma execução real deverá ser habilitada sem autorização explícita e sem
 cumprir o checklist definido no CLAUDE.md.
 
