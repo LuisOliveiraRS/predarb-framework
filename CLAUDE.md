@@ -14,7 +14,9 @@
 >
 > Em **14/08/2026** a Fase 21 foi feita inteira e está **toda merjada**: **21A** (formato e gravação) e **21B** (replay determinístico) pelo commit `3f19507`, e **21C** (fricção, margem e persistência) pelo `27b38d0`. São **1184 testes aprovados**, mais 11 de integração.
 >
-> Achado da 21C que orienta o que vem a seguir: sobre dados reais, o déficit até a viabilidade é de ~41 bps contra ~30 bps de custo configurado, e é **estável** entre ciclos. O gargalo é custo, não velocidade — o que aponta para a Fase 25 e não para trocar REST por WebSocket.
+> Em seguida, duas medições feitas com a 21C recém-pronta **redirecionaram o roadmap**, e estão registradas na seção 5. A arbitragem espacial CEX-CEX é estruturalmente inviável — 2,19 bps de edge no melhor de dezoito pares contra 40 bps de custo — e pares menos líquidos são piores, não melhores. Funding é a primeira mecânica medida que fecha a conta.
+>
+> Daí a **Fase 31**, acrescentada fora da ordem: monitor de funding e base. O incremento **31A** (domínio e parsers) está pronto e **não merjado**.
 
 ---
 
@@ -96,10 +98,12 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-main
+feature/phase-31a-funding-domain
 ```
 
-Todas as branches de feature já foram merjadas. Merges recentes, todos implantados pelo push seguinte:
+Branch aberta em 14/08/2026 para a Fase 31A. Ainda **não merjada**.
+
+Merges recentes na `main`, todos implantados pelo push seguinte:
 
 - `feature/auth-ux-and-docs-hardening`, das três pendências sem fase — merge `2ccfa3f` em 12/08/2026;
 - `fix/crypto-scanner-event-loop`, da correção do event loop do coletor cripto — merge `54fd4e2` em 13/08/2026;
@@ -144,7 +148,7 @@ O arquivo `CLAUDE_CODE_PROMPT_INICIAL.txt` permanece fora do versionamento: dupl
 ### Última validação completa
 
 ```text
-1184 passed, 11 deselected, 2 warnings in 96.81s    (14/08/2026)
+1223 passed, 20 deselected, 2 warnings in 158.29s   (14/08/2026)
 git diff --check: aprovado
 node --check auth.js: sintaxe aprovada
 node --check dashboard.js: sintaxe aprovada
@@ -153,7 +157,7 @@ varredura de segredos no diff: nenhum indício
 integração: 11 passed (10 de venue smoke + 1 de event loop)
 ```
 
-Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, 1080 com os 41 do circuit breaker por venue, ambos em 13/08/2026, 1121 com os 41 da Fase 21A, 1148 com os 27 da 21B e **1184** com os 36 da 21C, todas em 14/08/2026. Mais 11 de integracao, fora da suite padrao.
+Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, 1080 com os 41 do circuit breaker por venue, ambos em 13/08/2026, 1121 com os 41 da Fase 21A, 1148 com os 27 da 21B, 1184 com os 36 da 21C e **1223** com os 39 da Fase 31A, todas em 14/08/2026. Mais **20** de integracao, fora da suite padrao: 10 de venue smoke, 1 de event loop e 9 de funding.
 
 Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a máquina, não o código. Rodar em lotes contorna:
 
@@ -162,7 +166,7 @@ Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a
 Get-ChildItem tests\test_*.py | Sort-Object Name
 ```
 
-O total esperado é **1184**, com 11 deselected.
+O total esperado é **1223**, com 20 deselected.
 
 Esse número já esteve errado duas vezes, das duas por motivos diferentes. Até 05/08/2026 este parágrafo dizia 981, contradizendo o bloco de validação três parágrafos acima, que dizia 996. E o próprio 996 estava defasado: a suíte rodada em 05/08/2026 devolveu 997, porque o commit `5c4e89d` acrescentou um teste ao arquivo da 20D **depois** de o total ter sido registrado.
 
@@ -1477,6 +1481,107 @@ Isso responde uma pergunta que estava em aberto desde a Fase 20B: **o gargalo é
 
 A amostra é de quatro ciclos e um par. Não sustenta conclusão sobre outros regimes de mercado, e o caminho para ampliar é gravação contínua — que exige persistência em banco, deixada de fora da 21A por decisão registrada.
 
+### Duas medições que redirecionaram o roadmap — 14/08/2026
+
+Feitas com a 21C recém-pronta, antes de escolher a fase seguinte. Custaram cerca de uma hora e pouparam uma fase inteira construída na direção errada. Ficam registradas porque o **método** vale mais que os números: medir antes de construir, com o instrumento que a fase anterior deixou pronto.
+
+#### 1. Edge bruto por par — a hipótese foi refutada
+
+Rodada sobre 18 pares nas três venues, notional normalizado em ~500 USDT para que a comparação fizesse sentido:
+
+```text
+LINK/USDT   +2,19 bps      DOGE/USDT   -1,37      ARB/USDT   -3,91
+AVAX/USDT   +1,54          ETH/BTC     -1,00      PEPE/USDT  -3,93
+XRP/USDT    +1,00          SOL/BTC     -0,84      APT/USDT   -3,96
+BTC/USDT    +0,60          DOT/USDT    -2,24      SHIB/USDT  -4,66
+ETH/USDT    +0,32          LTC/USDT    -2,29      ADA/USDT   -5,56
+SOL/USDT     0,00          OP/USDT     -2,31
+                           INJ/USDT    -2,99      custo: 40 bps
+```
+
+A hipótese era que pares menos líquidos teriam **mais** ineficiência. Os dados dizem o contrário, de forma sistemática: quanto menor a liquidez, pior o edge, e ele fica negativo.
+
+A razão é estrutural. Arbitragem espacial consome liquidez nas **duas** pernas — compra no ask de uma venue, vende no bid de outra. Par ilíquido tem spread largo, e o spread largo é pago duas vezes. A ineficiência que se esperaria encontrar em mercado fino é consumida pelo próprio spread que o torna fino.
+
+**Iliquidez não ajuda esta estratégia; atrapalha.** Isso enfraquece a Fase 22 como próximo passo: acrescentar venues não fecha um vão de dezoito vezes. Sobra para a 22 um argumento que esta medição **não** testou — Kraken e Coinbase atendem público e trilhos fiduciários diferentes dos três asiáticos medidos, e podem divergir por razão estrutural em vez de por iliquidez.
+
+Armadilha encontrada no caminho: o alvo de notional foi aplicado em unidades de *quote*, o que para `ETH/BTC` virou 500 BTC e derrubou o par por profundidade. Era bug do script, não do mercado. Ao medir pares com quote não-USDT, o alvo precisa ser convertido.
+
+#### 2. Funding — a primeira mecânica que fecha
+
+Média de ~7 dias, anualizada, intervalo derivado dos timestamps:
+
+```text
+LINK  OKX      +10,69%        INJ   BINANCE   -4,64%
+LINK  BINANCE   +9,50%        INJ   OKX       -3,64%
+DOGE  OKX       +9,38%        INJ   BYBIT     -3,17%
+OP    BINANCE   +8,90%        ARB   BINANCE   -2,36%
+BTC   OKX       +7,68%        APT   OKX       -1,32%
+
+custo de entrada e saida ~31 bps, pago em 10 a 25 dias
+```
+
+A diferença em relação ao espacial é de **unidade**, e é o ponto central: o edge espacial é evento único, o funding é fluxo recorrente. Comparar 2,19 bps com 7% ao ano diretamente seria erro grosseiro.
+
+Ressalvas que precisam viajar junto do número, sob risco de o registro virar promessa:
+
+- 7% ao ano está na faixa de aplicações **sem** risco de liquidação e **sem** capital preso em corretora. O excesso sobre elas é fino;
+- os riscos são reais: liquidação da perna vendida, funding virando negativo (o INJ está assim nas três venues agora), risco de base na saída, risco de contraparte;
+- é média móvel de sete dias, um regime só, não taxa futura;
+- os maiores funding não estão nos pares mais líquidos — LINK, DOGE, OP. Funding alto costuma ser prêmio por risco.
+
+### 31A — domínio de funding e parsers
+
+Implementada em 14/08/2026, em `backend/app/crypto_arbitrage/funding/`. Lógica pura, sem rede: 1184 testes antes, 1223 depois, mais 9 de integração.
+
+```text
+funding/models.py   FundingRate, FundingSeries,
+                    derive_interval_hours,
+                    moment_from_milliseconds
+funding/venues.py   FUNDING_VENUES, simbolos e requests por venue,
+                    parse_binance_funding, parse_okx_funding,
+                    parse_bybit_funding, FundingParseResult
+domain/errors.py    +FundingDataError,
+                    +FundingIntervalUnknownError
+```
+
+#### O intervalo é derivado, nunca assumido
+
+Nem todo perpétuo liquida a cada oito horas — há pares em quatro e em uma. Supor oito onde são quatro **subestima o anualizado pela metade**, e onde são uma, por oito vezes. Como o erro é silencioso e plausível, o módulo levanta `FundingIntervalUnknownError` em vez de chutar, na mesma lógica de `FeeSchedule`, que nunca devolve taxa default.
+
+A derivação usa **mediana** das diferenças, não média: uma liquidação faltando no histórico produz um intervalo dobrado, e a média carregaria esse buraco. Há teste com buraco proposital.
+
+E quantiza o resultado, porque a Binance devolve `fundingTime` com jitter de milissegundos — `...000003`, três milésimos fora da hora cheia. Sem quantizar, o intervalo sairia `8.0000008`.
+
+#### Média e mediana respondem perguntas diferentes
+
+As duas são expostas, e a distinção está documentada porque confundi-las é fácil e caro:
+
+- **média** é o estimador de **rendimento**. Funding é aditivo: o total recebido é a soma das taxas;
+- **mediana** descreve o **regime típico** e é robusta a picos.
+
+Usar a mediana como estimador de rendimento apagaria justamente os picos — e os picos são o único momento em que a estratégia compensa. Há teste provando que um pico move a média e não a mediana.
+
+#### Detalhes que só a resposta real mostrou
+
+Os formatos foram confirmados contra as APIs em 14/08/2026, antes de uma linha de código, e três coisas apareceram:
+
+- a **OKX** traz **dois** campos de taxa no histórico, `fundingRate` e `realizedRate`. O realizado é o que de fato foi liquidado, e é o que interessa a quem mede rendimento. Nas amostras coincidiram; o parser prefere o realizado e cai no outro quando ausente;
+- a **Bybit** nomeia o instante `fundingRateTimestamp`, não `fundingTime`, e o entrega como string;
+- as venues divergem sobre devolver do mais novo ou do mais antigo, então `FundingSeries` **sempre** reordena cronologicamente.
+
+`days_to_recover` devolve `None` quando o funding médio não é positivo, em vez de um número enorme — que sugeriria bastar esperar mais.
+
+Funding é legitimamente negativo, então nada de `ensure_non_negative` sobre a taxa. O INJ estava negativo nas três venues no dia da medição.
+
+#### Fumaça de integração
+
+`tests/test_integration_funding_smoke.py`, marcado `integration`, 9 testes fora da suíte padrão. Confere que as três venues parseiam, que o intervalo é derivável e que o anualizado cai em faixa sã.
+
+Esse último é guarda contra **erro de unidade**, não previsão de mercado: funding de BTC fora de −200% a +200% ao ano indicaria que interpretamos a escala errado, tratando percentual como fração.
+
+O teste de intervalo exige 8h e vai falhar se alguma venue mudar — que é exatamente o ponto. Melhor falhar visível do que anualizar errado em silêncio.
+
 ### Pendências sem fase — UX de login e exposição da API
 
 Implementada em 12/08/2026 na branch `feature/auth-ux-and-docs-hardening`, merjada na `main` pelo commit `2ccfa3f` no mesmo dia e implantada no push seguinte. 997 testes antes, 1027 depois. Fecha as três pendências que a seção 23 listava sem fase atribuída e que já duravam dez dias.
@@ -2511,6 +2616,24 @@ Somente após auditoria de smart contracts, signing e MEV.
 - recuperação/manual review;
 - fora do hot path.
 
+### Fase 31 — monitor de funding e base
+
+Acrescentada em 14/08/2026, **fora da ordem original**, e por medição e não por palpite. Ver a justificativa completa na seção 5.
+
+Resumo: a 21C mediu arbitragem espacial CEX-CEX e encontrou 2,19 bps de edge bruto no melhor de dezoito pares, contra 40 bps de custo — vão de dezoito vezes que nenhum ajuste de parâmetro fecha. Uma medição seguinte mostrou que pares menos líquidos são **piores**, porque a estratégia paga o spread nas duas pernas. Funding, medido em seguida, ficou entre −4,6% e +10,7% anualizados, com o custo de entrada e saída se pagando em dez a vinte e cinco dias. É a primeira mecânica medida que não é estruturalmente impossível.
+
+Não recebeu o número 22B de propósito: a Fase 22 é sobre acrescentar venues públicas, e um monitor de funding não é sub-parte disso.
+
+Dividida em três incrementos, como as fases 19, 20 e 21:
+
+**31A — domínio e parsers. CONCLUÍDA em 14/08/2026.** Lógica pura, sem rede.
+
+**31B — coletor e API.** REST periódico reaproveitando transporte, circuit breaker e a forma de coletor provada desde a Fase 17. Endpoints autenticados no roteador, como a 20C.
+
+**31C — painel.** Mesma forma da 20D.
+
+**Isto não é endosso da estratégia.** O basis só rende segurando posição, o que é execução — Fases 26 e 27, atrás do checklist da seção 26. E 7% ao ano está na faixa de aplicações sem risco de liquidação e sem capital preso em corretora; o excesso é fino. O valor de monitorar está nos **picos**, que duram dias e passam despercebidos sem coleta contínua.
+
 ---
 
 ## 24. Primeira ação do Claude Code
@@ -2759,7 +2882,9 @@ https://docs.stargate.finance/
 ```text
 Leia integralmente o arquivo CLAUDE.md na raiz do projeto antes de agir.
 
-Estamos em C:\predarb-framework, branch main, sincronizada com origin/main.
+Estamos em C:\predarb-framework. A main está sincronizada com origin/main,
+mas o trabalho corrente está em feature/phase-31a-funding-domain, ainda
+não merjada.
 
 A Fase 20 está concluída em todos os quatro incrementos e inteira em
 produção: as Fases 18 a 20C desde 03/08/2026 e a 20D desde 04/08/2026.
@@ -2795,9 +2920,13 @@ Primeiro:
 Não altere arquivos ainda.
 
 A Fase 21 está inteira feita, merjada e em produção, com a gravação
-desligada por default. O próximo passo do roadmap é a Fase 22, mas o
-achado da 21C sugere considerar a Fase 25 antes: o gargalo medido é
-custo, e é a 25 que traz taxa efetiva por conta.
+desligada por default.
+
+Duas medições depois dela redirecionaram o roadmap: arbitragem espacial
+CEX-CEX é estruturalmente inviável, e funding é a primeira mecânica que
+fecha a conta. Daí a Fase 31, acrescentada fora da ordem. A 31A (domínio
+e parsers) está pronta e não merjada; o próximo passo é a 31B, coletor e
+API.
 Nenhuma execução real deverá ser habilitada sem autorização explícita e sem
 cumprir o checklist definido no CLAUDE.md.
 
