@@ -260,6 +260,31 @@ def real_opportunity_background_task(
     return result
 
 
+def crypto_funding_background_task() -> dict[str, Any]:
+    """Executa um ciclo do monitor de funding.
+
+    Somente leitura, endpoints publicos das venues, nenhuma
+    credencial. O servico e construido sob demanda para que a
+    importacao deste modulo nao abra cliente HTTP.
+    """
+
+    from app.crypto_arbitrage.funding.factory import (
+        get_funding_service,
+    )
+
+    logger.info("Iniciando ciclo do monitor de funding.")
+
+    result = get_funding_service().run_task()
+
+    logger.info(
+        "Ciclo de funding concluido: status=%s; series=%s.",
+        result.get("last_status"),
+        result.get("last_series_collected", 0),
+    )
+
+    return result
+
+
 def crypto_scanner_background_task() -> dict[str, Any]:
     """Executa um ciclo do scanner cripto CEX-CEX.
 

@@ -62,6 +62,7 @@ from app.api.routers.market_matching import router as market_matching_router
 from app.api.routers.economic_opportunities import router as economic_opportunities_router
 from app.api.routers.real_opportunity_radar import router as real_opportunity_radar_router
 from app.api.routers.crypto_scanner import router as crypto_scanner_router
+from app.api.routers.crypto_funding import router as crypto_funding_router
 from app.api.routers.shadow_execution import router as shadow_execution_router
 from app.api.routers.shadow_execution_runtime import router as shadow_execution_runtime_router
 from app.api.routers.paper_certification_evidence_incident_runtime_dashboard import router as paper_certification_evidence_incident_runtime_dashboard_router
@@ -99,6 +100,7 @@ from app.paper.shadow_execution_runtime import (
 )
 from app.scheduler.scheduler import scheduler_service
 from app.scheduler.tasks import (
+    crypto_funding_background_task,
     crypto_scanner_background_task,
     market_update_task,
     real_opportunity_background_task,
@@ -259,6 +261,20 @@ async def lifespan(app: FastAPI):
 
                 app.state.lifecycle[
                     "crypto_scanner_collector"
+                ] = True
+
+            if settings.CRYPTO_FUNDING_ENABLED:
+                scheduler_service.add_job(
+                    crypto_funding_background_task,
+                    seconds=(
+                        settings.CRYPTO_FUNDING_INTERVAL_SECONDS
+                    ),
+                    job_id="crypto_funding_background_task",
+                    replace_existing=True,
+                )
+
+                app.state.lifecycle[
+                    "crypto_funding_monitor"
                 ] = True
 
             if (
@@ -581,6 +597,7 @@ def create_app() -> FastAPI:
         economic_opportunities_router,
         real_opportunity_radar_router,
         crypto_scanner_router,
+        crypto_funding_router,
         shadow_execution_router,
         shadow_execution_runtime_router,
         paper_final_assurance_history_runtime_dashboard_router,
