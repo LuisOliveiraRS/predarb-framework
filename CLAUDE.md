@@ -16,7 +16,7 @@
 >
 > Em seguida, duas medições feitas com a 21C recém-pronta **redirecionaram o roadmap**, e estão registradas na seção 5. A arbitragem espacial CEX-CEX é estruturalmente inviável — 2,19 bps de edge no melhor de dezoito pares contra 40 bps de custo — e pares menos líquidos são piores, não melhores. Funding é a primeira mecânica medida que fecha a conta.
 >
-> Daí a **Fase 31**, acrescentada fora da ordem: monitor de funding e base. O incremento **31A** (domínio e parsers) está pronto e **não merjado**.
+> Daí a **Fase 31**, acrescentada fora da ordem: monitor de funding e base. Os incrementos **31A** (domínio e parsers) e **31B** (coletor e API) estão prontos e **não merjados**, ambos na branch `feature/phase-31b-funding-collector`. Falta a **31C**, o painel. São **1266 testes aprovados**, mais 20 de integração.
 
 ---
 
@@ -98,10 +98,10 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 ### Branch atual
 
 ```text
-feature/phase-31a-funding-domain
+feature/phase-31b-funding-collector
 ```
 
-Branch aberta em 14/08/2026 para a Fase 31A. Ainda **não merjada**.
+Branch aberta em 15/08/2026, descendente de `feature/phase-31a-funding-domain`. Contém as Fases 31A e 31B, e **nenhuma das duas foi merjada**. Merjá-la leva as duas juntas.
 
 Merges recentes na `main`, todos implantados pelo push seguinte:
 
@@ -148,7 +148,7 @@ O arquivo `CLAUDE_CODE_PROMPT_INICIAL.txt` permanece fora do versionamento: dupl
 ### Última validação completa
 
 ```text
-1223 passed, 20 deselected, 2 warnings in 158.29s   (14/08/2026)
+1266 passed, 20 deselected, 2 warnings in 128.48s   (15/08/2026)
 git diff --check: aprovado
 node --check auth.js: sintaxe aprovada
 node --check dashboard.js: sintaxe aprovada
@@ -157,7 +157,7 @@ varredura de segredos no diff: nenhum indício
 integração: 11 passed (10 de venue smoke + 1 de event loop)
 ```
 
-Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, 1080 com os 41 do circuit breaker por venue, ambos em 13/08/2026, 1121 com os 41 da Fase 21A, 1148 com os 27 da 21B, 1184 com os 36 da 21C e **1223** com os 39 da Fase 31A, todas em 14/08/2026. Mais **20** de integracao, fora da suite padrao: 10 de venue smoke, 1 de event loop e 9 de funding.
+Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, 1080 com os 41 do circuit breaker por venue, ambos em 13/08/2026, 1121 com os 41 da Fase 21A, 1148 com os 27 da 21B, 1184 com os 36 da 21C 1223 com os 39 da Fase 31A, em 14/08/2026, e **1266** com os 43 da 31B, em 15/08/2026. Mais **20** de integracao, fora da suite padrao: 10 de venue smoke, 1 de event loop e 9 de funding.
 
 Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a máquina, não o código. Rodar em lotes contorna:
 
@@ -166,7 +166,7 @@ Se a suíte completa abortar com `MemoryError` durante a coleta, o problema é a
 Get-ChildItem tests\test_*.py | Sort-Object Name
 ```
 
-O total esperado é **1223**, com 20 deselected.
+O total esperado é **1266**, com 20 deselected.
 
 Esse número já esteve errado duas vezes, das duas por motivos diferentes. Até 05/08/2026 este parágrafo dizia 981, contradizendo o bloco de validação três parágrafos acima, que dizia 996. E o próprio 996 estava defasado: a suíte rodada em 05/08/2026 devolveu 997, porque o commit `5c4e89d` acrescentou um teste ao arquivo da 20D **depois** de o total ter sido registrado.
 
@@ -1582,6 +1582,60 @@ Esse último é guarda contra **erro de unidade**, não previsão de mercado: fu
 
 O teste de intervalo exige 8h e vai falhar se alguma venue mudar — que é exatamente o ponto. Melhor falhar visível do que anualizar errado em silêncio.
 
+### 31B — coletor de funding e API
+
+Implementada em 15/08/2026. 1223 testes antes, 1266 depois.
+
+```text
+funding/source.py        FundingSource
+funding/service.py       FundingMonitorService
+funding/factory.py       build_funding_service,
+                         get_funding_service, parse_pairs
+api/routers/crypto_funding.py  GET /crypto/funding/snapshot
+                               GET /crypto/funding/status
+core/settings.py         8 variaveis CRYPTO_FUNDING_*
+scheduler/tasks.py       +crypto_funding_background_task
+core/application.py      registro condicional do job e do roteador
+```
+
+A forma é a da Fase 17, repetida de propósito: single-flight com `Lock` de thread, snapshot em memória, ler não coleta, desligado por default, autenticação no roteador e não rota a rota. As diferenças são de domínio, não de arquitetura — com duas exceções que valem registro justamente porque copiar a regra do scanner seria o caminho fácil e errado.
+
+#### O intervalo acompanha o dado, não o hábito
+
+Default de **900 segundos**, não 60.
+
+Funding liquida a cada oito horas. Copiar o intervalo do scanner de books coletaria 480 vezes mais rápido do que o dado muda, e o único efeito seria carga upstream — contra a mesma venue que já baniu o IP compartilhado do Render uma vez. O intervalo de um coletor deve sair da taxa de mudança do dado, não de outro coletor que por acaso existia antes.
+
+#### Uma venue basta
+
+O scanner de books exige **duas**, porque arbitragem espacial compara venues. Funding é observação **por** venue: com uma só já há o que monitorar.
+
+A validação de configuração reflete a diferença em vez de copiar a regra. É o tipo de detalhe que passa despercebido e depois impede alguém de monitorar uma venue isolada sem motivo nenhum.
+
+#### Outras decisões
+
+**Série curta demais não anualiza.** Entra no retrato com `interval_error` e sem `annualized_percent`. Anualizar com intervalo chutado é exatamente o que a 31A recusa, e o coletor não podia reintroduzir isso pela porta dos fundos.
+
+**Ordem estável das entradas**, por par e depois por venue. Sem isso o painel se reordenaria a cada ciclo conforme a ordem de chegada da rede.
+
+**Chave de erro por venue *e* par** (`OKX:BTC/USDT`), diferente do scanner, que erra por venue apenas. Aqui a mesma venue pode falhar num par e responder noutro — tipicamente quando o par não existe como perpétuo.
+
+**Circuit breaker reaproveitado** da Fase 31 anterior, com os defaults da biblioteca em vez de settings próprios. Menos botões; se um dia precisar de ajuste separado do scanner, acrescenta-se.
+
+#### Validação contra as venues reais
+
+```text
+ciclo READY, 9 series (3 venues x 3 pares), 0 falhas, 0 erros
+
+BTC/USDT   BINANCE  8.00h   6.84%   16.5 dias
+BTC/USDT   OKX      8.00h   7.68%   14.7
+BTC/USDT   BYBIT    8.00h   4.52%   25.0
+LINK/USDT  OKX      8.00h  10.69%   10.6
+LINK/USDT  BINANCE  8.00h   9.50%   11.9
+```
+
+Os números **batem exatamente** com os do script avulso de 14/08/2026, o que é a evidência que interessa: o caminho produtivo calcula o mesmo que a medição que motivou a fase. Se divergissem, um dos dois estaria errado e não haveria como saber qual.
+
 ### Pendências sem fase — UX de login e exposição da API
 
 Implementada em 12/08/2026 na branch `feature/auth-ux-and-docs-hardening`, merjada na `main` pelo commit `2ccfa3f` no mesmo dia e implantada no push seguinte. 997 testes antes, 1027 depois. Fecha as três pendências que a seção 23 listava sem fase atribuída e que já duravam dez dias.
@@ -2628,7 +2682,7 @@ Dividida em três incrementos, como as fases 19, 20 e 21:
 
 **31A — domínio e parsers. CONCLUÍDA em 14/08/2026.** Lógica pura, sem rede.
 
-**31B — coletor e API.** REST periódico reaproveitando transporte, circuit breaker e a forma de coletor provada desde a Fase 17. Endpoints autenticados no roteador, como a 20C.
+**31B — coletor e API. CONCLUÍDA em 15/08/2026.** Detalhes na seção 5.
 
 **31C — painel.** Mesma forma da 20D.
 
@@ -2883,8 +2937,8 @@ https://docs.stargate.finance/
 Leia integralmente o arquivo CLAUDE.md na raiz do projeto antes de agir.
 
 Estamos em C:\predarb-framework. A main está sincronizada com origin/main,
-mas o trabalho corrente está em feature/phase-31a-funding-domain, ainda
-não merjada.
+mas o trabalho corrente está em feature/phase-31b-funding-collector, que
+contém as Fases 31A e 31B e ainda não foi merjada.
 
 A Fase 20 está concluída em todos os quatro incrementos e inteira em
 produção: as Fases 18 a 20C desde 03/08/2026 e a 20D desde 04/08/2026.
@@ -2925,8 +2979,12 @@ desligada por default.
 Duas medições depois dela redirecionaram o roadmap: arbitragem espacial
 CEX-CEX é estruturalmente inviável, e funding é a primeira mecânica que
 fecha a conta. Daí a Fase 31, acrescentada fora da ordem. A 31A (domínio
-e parsers) está pronta e não merjada; o próximo passo é a 31B, coletor e
-API.
+e parsers) e a 31B (coletor e API) estão prontas e não merjadas; falta a
+31C, o painel.
+
+O monitor de funding vem desligado por default. Ligá-lo em produção exige
+CRYPTO_FUNDING_ENABLED=true no Render, e o intervalo default é de 900
+segundos porque funding liquida a cada 8 horas.
 Nenhuma execução real deverá ser habilitada sem autorização explícita e sem
 cumprir o checklist definido no CLAUDE.md.
 
