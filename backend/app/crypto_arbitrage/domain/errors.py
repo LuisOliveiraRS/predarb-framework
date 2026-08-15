@@ -29,6 +29,20 @@ class FeeUnknownError(CryptoArbitrageError):
     """
 
 
+class FundingDataError(CryptoArbitrageError):
+    """Dado de funding ausente, malformado ou incoerente."""
+
+
+class FundingIntervalUnknownError(FundingDataError):
+    """Não foi possível derivar o intervalo de funding.
+
+    Mesma lógica de `FeeUnknownError`: nunca assumir um default.
+    Nem todo perpétuo paga a cada oito horas, e supor oito onde
+    são quatro subestima o rendimento anualizado pela metade —
+    silenciosamente, que é o pior modo de errar.
+    """
+
+
 class StaleMarketDataError(CryptoArbitrageError):
     """Book além da idade máxima tolerada.
 
