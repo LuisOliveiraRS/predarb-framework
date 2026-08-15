@@ -108,7 +108,8 @@ Todas as branches de feature já foram merjadas. Merges recentes, todos implanta
 - `feature/venue-circuit-breaker`, do recuo diante do banimento de IP da Binance — merge `f3dc549` em 13/08/2026;
 - `feature/phase-21b-deterministic-replay`, com as Fases 21A e 21B juntas — merge `3f19507` em 14/08/2026;
 - `feature/phase-21c-friction-and-margin`, que fecha a Fase 21 — merge `27b38d0` em 14/08/2026;
-- `feature/phase-31c-funding-panel`, com a Fase 31 inteira — merge `a2bb55f` em 15/08/2026.
+- `feature/phase-31c-funding-panel`, com a Fase 31 inteira — merge `a2bb55f` em 15/08/2026;
+- `fix/funding-rate-limit-wait`, do defeito achado no pré-voo do funding — merge `8ba6ff5` em 15/08/2026.
 
 As três fases 31A, 31B e 31C foram seguradas fora da `main` até estarem as três prontas, pelo mesmo motivo das 21A/21B: o payload do snapshot só foi exercitado de verdade quando o painel o consumiu.
 
