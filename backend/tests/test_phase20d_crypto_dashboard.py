@@ -7,6 +7,7 @@ troca de endpoint e regressão de encoding, que foram os defeitos
 reais observados neste dashboard.
 """
 
+import re
 from pathlib import Path
 
 
@@ -166,6 +167,17 @@ def test_new_css_classes_exist():
         assert selector in CSS, selector
 
 
+# Versoes que ja foram servidas em producao. Acrescentar aqui ao
+# bumpar e um ato deliberado — registrar o que saiu —, ao
+# contrario de reescrever uma igualdade, que vira habito
+# automatico e esvazia o teste.
+RETIRED_ASSET_VERSIONS = (
+    "15-monitoring-1",
+    "17-background-2",
+    "20d-crypto-1",
+)
+
+
 def test_static_assets_were_cache_busted_for_this_phase():
     """O template versiona JS e CSS por query string.
 
@@ -176,18 +188,33 @@ def test_static_assets_were_cache_busted_for_this_phase():
 
     Pego na validação local da 20D, quando o template ainda
     apontava para v=17-background-2.
+
+    A asserção é agnóstica de fase de propósito: fixar a versão
+    literal obrigaria a editar este teste a cada fase, e editar
+    uma igualdade é justamente o gesto automático que faria o
+    teste parar de proteger o que deveria.
     """
 
-    assert (
-        "dashboard.js?v=20d-crypto-1" in HTML
-    ), "bump a versão do JS ao alterar dashboard.js"
+    js_version = re.search(
+        r"dashboard\.js\?v=([\w.\-]+)",
+        HTML,
+    )
+    css_version = re.search(
+        r"dashboard\.css\?v=([\w.\-]+)",
+        HTML,
+    )
+
+    assert js_version, "o JS precisa de versão na query string"
+    assert css_version, "o CSS precisa de versão na query string"
+
+    assert js_version.group(1) == css_version.group(1), (
+        "JS e CSS devem compartilhar a versão: bumpar só um "
+        "entrega metade do painel antigo"
+    )
 
     assert (
-        "dashboard.css?v=20d-crypto-1" in HTML
-    ), "bump a versão do CSS ao alterar dashboard.css"
-
-    assert "v=17-background-2" not in HTML
-    assert "v=15-monitoring-1" not in HTML
+        js_version.group(1) not in RETIRED_ASSET_VERSIONS
+    ), "bump a versão dos assets ao alterar JS ou CSS"
 
 
 def test_dashboard_view_labels_are_not_mojibake():

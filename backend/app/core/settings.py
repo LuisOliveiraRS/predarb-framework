@@ -74,6 +74,23 @@ class Settings(BaseSettings):
     CRYPTO_SCANNER_TAKER_FEES: str = (
         "BINANCE:0.001,OKX:0.001,BYBIT:0.001"
     )
+    # Fase 31 - monitor de funding de perpetuos.
+    # O intervalo default e de 15 minutos, nao 60 segundos: o
+    # funding liquida a cada 8 horas, e coletar a cada minuto
+    # seria 480x mais rapido do que o dado muda.
+    CRYPTO_FUNDING_ENABLED: bool = False
+    CRYPTO_FUNDING_INTERVAL_SECONDS: int = 900
+    CRYPTO_FUNDING_VENUES: str = "BINANCE,OKX,BYBIT"
+    CRYPTO_FUNDING_PAIRS: str = "BTC/USDT,ETH/USDT,SOL/USDT"
+    CRYPTO_FUNDING_HISTORY_SAMPLES: int = 21
+    CRYPTO_FUNDING_REQUEST_TIMEOUT_SECONDS: int = 10
+    CRYPTO_FUNDING_RATE_LIMIT_CAPACITY: int = 10
+    CRYPTO_FUNDING_RATE_LIMIT_REFILL_PER_SECOND: str = "5"
+    # Ida e volta do basis trade: taker no spot e no perpetuo,
+    # entrando e saindo. So entra no calculo de dias para pagar
+    # a entrada; nao autoriza nem pressupoe execucao.
+    CRYPTO_FUNDING_ROUND_TRIP_COST_RATIO: str = "0.0031"
+
     # Fase 21A - gravacao de ciclos para replay.
     # Desligada por default. O disco do Render Free e efemero,
     # entao a gravacao util e a feita localmente.
@@ -761,6 +778,83 @@ class Settings(BaseSettings):
             raise ValueError(
                 "CRYPTO_SCANNER_RATE_LIMIT_CAPACITY deve ser "
                 "positivo."
+            )
+
+        if not (
+            60
+            <= self.CRYPTO_FUNDING_INTERVAL_SECONDS
+            <= 86_400
+        ):
+            raise ValueError(
+                "CRYPTO_FUNDING_INTERVAL_SECONDS deve ficar "
+                "entre 60 e 86400."
+            )
+
+        # Duas amostras e o minimo para derivar o intervalo de
+        # liquidacao; com uma so nao ha anualizacao possivel.
+        if not (
+            2 <= self.CRYPTO_FUNDING_HISTORY_SAMPLES <= 200
+        ):
+            raise ValueError(
+                "CRYPTO_FUNDING_HISTORY_SAMPLES deve ficar "
+                "entre 2 e 200."
+            )
+
+        if self.CRYPTO_FUNDING_REQUEST_TIMEOUT_SECONDS <= 0:
+            raise ValueError(
+                "CRYPTO_FUNDING_REQUEST_TIMEOUT_SECONDS deve "
+                "ser positivo."
+            )
+
+        if self.CRYPTO_FUNDING_RATE_LIMIT_CAPACITY <= 0:
+            raise ValueError(
+                "CRYPTO_FUNDING_RATE_LIMIT_CAPACITY deve ser "
+                "positivo."
+            )
+
+        funding_venues = [
+            item.strip().upper()
+            for item in str(
+                self.CRYPTO_FUNDING_VENUES or ""
+            ).split(",")
+            if item.strip()
+        ]
+
+        # Uma venue basta: funding e observacao por venue, ao
+        # contrario da arbitragem espacial, que compara venues e
+        # por isso exige duas.
+        if self.CRYPTO_FUNDING_ENABLED and not funding_venues:
+            raise ValueError(
+                "CRYPTO_FUNDING_ENABLED exige ao menos uma "
+                "venue em CRYPTO_FUNDING_VENUES."
+            )
+
+        if self.CRYPTO_FUNDING_ENABLED and not str(
+            self.CRYPTO_FUNDING_PAIRS or ""
+        ).strip():
+            raise ValueError(
+                "CRYPTO_FUNDING_ENABLED exige "
+                "CRYPTO_FUNDING_PAIRS."
+            )
+
+        from decimal import Decimal, InvalidOperation
+
+        try:
+            custo = Decimal(
+                str(
+                    self.CRYPTO_FUNDING_ROUND_TRIP_COST_RATIO
+                ).strip()
+            )
+        except (InvalidOperation, ValueError) as exc:
+            raise ValueError(
+                "CRYPTO_FUNDING_ROUND_TRIP_COST_RATIO nao e "
+                "um numero valido."
+            ) from exc
+
+        if not Decimal("0") <= custo <= Decimal("0.25"):
+            raise ValueError(
+                "CRYPTO_FUNDING_ROUND_TRIP_COST_RATIO deve "
+                "ficar entre 0 e 0.25."
             )
 
         if self.CRYPTO_SCANNER_RECORDING_EVERY_N_CYCLES < 1:

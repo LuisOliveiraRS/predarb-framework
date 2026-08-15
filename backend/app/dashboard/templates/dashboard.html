@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="dark">
     <meta name="robots" content="noindex,nofollow">
     <title>{{ title }}</title>
-    <link rel="stylesheet" href="/dashboard/static/css/dashboard.css?v=20d-crypto-1">
+    <link rel="stylesheet" href="/dashboard/static/css/dashboard.css?v=31c-funding-1">
 </head>
 <body class="auth-pending">
 <div class="app-shell">
@@ -25,6 +25,7 @@
             <a class="nav-link" href="#opportunities-panel">Oportunidades</a>
         <a class="nav-link" href="#real-radar-panel">Radar Real</a>
         <a class="nav-link" href="#crypto-scanner-panel">Scanner Cripto</a>
+        <a class="nav-link" href="#crypto-funding-panel">Funding</a>
             <a class="nav-link" href="#orders-panel">Ordens</a>
             <a class="nav-link" href="#positions-panel">Posições</a>
             <a class="nav-link" href="#paper-panel">Conta Paper</a>
@@ -475,6 +476,116 @@
   </p>
 </section>
 
+<section
+  id="crypto-funding-panel"
+  class="panel table-panel"
+  aria-labelledby="crypto-funding-title"
+>
+  <header class="panel-header">
+    <div>
+      <p class="eyebrow">
+        Funding p&uacute;blico de perp&eacute;tuos &middot;
+        somente leitura
+      </p>
+      <h2 id="crypto-funding-title">
+        Monitor de Funding
+      </h2>
+    </div>
+
+    <button id="crypto-funding-refresh" type="button">
+      Atualizar funding
+    </button>
+  </header>
+
+  <dl class="summary-list">
+    <div>
+      <dt>S&eacute;ries</dt>
+      <dd id="crypto-funding-series">0</dd>
+    </div>
+
+    <div>
+      <dt>Maior a.a.</dt>
+      <dd id="crypto-funding-best">&mdash;</dd>
+    </div>
+
+    <div>
+      <dt>Custo ida e volta</dt>
+      <dd id="crypto-funding-cost">&mdash;</dd>
+    </div>
+  </dl>
+
+  <div
+    class="real-radar-monitoring-grid"
+    aria-label="Estado do monitor de funding"
+  >
+    <article class="real-radar-monitoring-card">
+      <span>Ciclos</span>
+      <strong id="crypto-funding-cycles">0</strong>
+    </article>
+
+    <article class="real-radar-monitoring-card">
+      <span>Falhas</span>
+      <strong id="crypto-funding-failures">0</strong>
+    </article>
+
+    <article class="real-radar-monitoring-card">
+      <span>Venues</span>
+      <strong id="crypto-funding-venues">0</strong>
+    </article>
+
+    <article class="real-radar-monitoring-card">
+      <span>&Uacute;ltimo estado</span>
+      <strong id="crypto-funding-last-status">
+        &mdash;
+      </strong>
+    </article>
+  </div>
+
+  <div
+    id="crypto-funding-alerts"
+    class="crypto-funding-alerts"
+    role="alert"
+    hidden
+  ></div>
+
+  <p
+    id="crypto-funding-status"
+    role="status"
+    aria-live="polite"
+  >
+    Carregando monitor de funding...
+  </p>
+
+  <div class="table-scroll">
+    <table class="opportunities-table real-radar-table">
+      <thead>
+        <tr>
+          <th>Par</th>
+          <th>Venue</th>
+          <th>Intervalo</th>
+          <th>&Uacute;ltima taxa</th>
+          <th>M&eacute;dia</th>
+          <th>Mediana</th>
+          <th>Anual (m&eacute;dia)</th>
+          <th>Anual (mediana)</th>
+          <th>Dias p/ pagar entrada</th>
+          <th>Amostras</th>
+        </tr>
+      </thead>
+
+      <tbody id="crypto-funding-body"></tbody>
+    </table>
+  </div>
+
+  <p class="crypto-funding-disclaimer">
+    Funding observado n&atilde;o &eacute; promessa de rendimento.
+    O basis trade exige manter posi&ccedil;&atilde;o e carrega
+    risco de liquida&ccedil;&atilde;o, de invers&atilde;o do
+    funding e de contraparte. Nenhuma ordem &eacute; enviada:
+    somente leitura de endpoints p&uacute;blicos.
+  </p>
+</section>
+
 <section id="markets-panel" class="panel table-panel">
             <div class="panel-heading">
                 <div>
@@ -609,6 +720,6 @@
         routerWsPath: {{ router_ws_path | tojson }}
     };
 </script>
-<script type="module" src="/dashboard/static/js/dashboard.js?v=20d-crypto-1"></script>
+<script type="module" src="/dashboard/static/js/dashboard.js?v=31c-funding-1"></script>
 </body>
 </html>
