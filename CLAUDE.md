@@ -2,7 +2,7 @@
 
 > Coloque este arquivo na raiz de `C:\predarb-framework` para servir como contexto principal do Claude Code no VSCode.
 >
-> Data do contexto: 13/08/2026.
+> Data do contexto: 15/08/2026.
 >
 > Estado: a Fase 20 está **inteira em produção**, nos quatro incrementos. As Fases 18 a 20C chegaram lá em **03/08/2026**, no push que sincronizou `main` com `origin/main`; a 20D foi merjada na `main` em **04/08/2026** pelo commit `b6b5002` e o push subsequente a implantou. O coletor cripto tem job de scheduler e API, **desligados por default e ligados em produção desde 12/08/2026**. Continua Paper e somente leitura: nenhuma flag de execução foi tocada.
 >
@@ -16,7 +16,11 @@
 >
 > Em seguida, duas medições feitas com a 21C recém-pronta **redirecionaram o roadmap**, e estão registradas na seção 5. A arbitragem espacial CEX-CEX é estruturalmente inviável — 2,19 bps de edge no melhor de dezoito pares contra 40 bps de custo — e pares menos líquidos são piores, não melhores. Funding é a primeira mecânica medida que fecha a conta.
 >
-> Daí a **Fase 31**, acrescentada fora da ordem: monitor de funding e base. Os três incrementos — **31A** domínio e parsers, **31B** coletor e API, **31C** painel — foram merjados juntos na `main` pelo commit `a2bb55f`. São **1282 testes aprovados**, mais 20 de integração. O monitor vem **desligado por default** e está desligado em produção.
+> Daí a **Fase 31**, acrescentada fora da ordem: monitor de funding e base. Os três incrementos — **31A** domínio e parsers, **31B** coletor e API, **31C** painel — foram merjados juntos na `main` pelo commit `a2bb55f`. O monitor vem **desligado por default** e está desligado em produção.
+>
+> Em **15/08/2026**, o pré-voo de ligar o funding revelou o defeito do limitador de taxa local, corrigido e merjado pelo commit `8ba6ff5`. São **1290 testes aprovados**, mais 20 de integração.
+>
+> **Tudo acima está em produção desde 15/08/2026**, quando `main` foi empurrada com autorização explícita e voltou a ficar sincronizada com `origin/main`. Até esse push, a correção do limitador estava merjada localmente mas **não implantada** — ver a seção 3, porque a lição vale mais que o incidente.
 
 ---
 
@@ -101,7 +105,7 @@ Python:   C:\predarb-framework\backend\.venv\Scripts\python.exe
 main
 ```
 
-Todas as branches de feature já foram merjadas. Merges recentes, todos implantados pelo push seguinte:
+Todas as branches de feature já foram merjadas. Merges recentes, **todos implantados e verificados em produção**:
 
 - `feature/auth-ux-and-docs-hardening`, das três pendências sem fase — merge `2ccfa3f` em 12/08/2026;
 - `fix/crypto-scanner-event-loop`, da correção do event loop do coletor cripto — merge `54fd4e2` em 13/08/2026;
@@ -111,15 +115,26 @@ Todas as branches de feature já foram merjadas. Merges recentes, todos implanta
 - `feature/phase-31c-funding-panel`, com a Fase 31 inteira — merge `a2bb55f` em 15/08/2026;
 - `fix/funding-rate-limit-wait`, do defeito achado no pré-voo do funding — merge `8ba6ff5` em 15/08/2026.
 
+Atenção ao ler esta lista: os dois últimos itens **não** foram implantados pelo push imediatamente seguinte. Ficaram cinco commits parados na `main` local até 15/08/2026, e a redação anterior desta seção — "todos implantados pelo push seguinte" — afirmava o contrário. Merjar e implantar são eventos distintos, e esta lista só registra o primeiro.
+
 As três fases 31A, 31B e 31C foram seguradas fora da `main` até estarem as três prontas, pelo mesmo motivo das 21A/21B: o payload do snapshot só foi exercitado de verdade quando o painel o consumiu.
 
 As 21A e 21B foram seguradas fora da `main` até estarem as duas prontas, de propósito: o formato da 21A só passou por um consumidor de verdade quando a 21B o reproduziu, e merjar antes seria congelar um formato ainda não exercido.
 
-Confira sempre com `git status --short --branch` antes de confiar neste campo: ele já ficou defasado **quatro** vezes — a mais recente descoberta em 05/08/2026, quando o documento ainda apontava `feature/phase-20d-crypto-dashboard` como branch atual e afirmava que a 20D não tinha merge nem deploy, um dia depois de ambos terem acontecido.
+Confira sempre com `git status --short --branch` antes de confiar neste campo: ele já ficou defasado **cinco** vezes. A penúltima foi descoberta em 05/08/2026, quando o documento ainda apontava `feature/phase-20d-crypto-dashboard` como branch atual e afirmava que a 20D não tinha merge nem deploy, um dia depois de ambos terem acontecido.
 
-**`main` e `origin/main` estão sincronizados desde 12/08/2026.** Ficaram divergentes entre 05/08 e 12/08: os dois commits de documentação `6a8dc6a` e `f794706` — justamente os que corrigiam o total de testes e registravam a 20D — foram criados em 05/08 e nunca empurrados. Quem clonasse `origin/main` naquela semana lia a versão anterior, com o total errado e a 20D descrita como não merjada. Empurrados em 12/08/2026 com autorização explícita.
+**`main` e `origin/main` estão sincronizados desde 15/08/2026.**
 
-Lição que já se repetiu, agora nos dois sentidos: **um merge na `main` só está terminado quando este documento é atualizado no mesmo movimento — e o commit que atualiza o documento só está terminado quando sobe.** Como o push é deploy, o intervalo entre merjar e documentar é uma janela em que produção e documentação discordam, e quem abrir a próxima sessão parte da versão errada. Corrigir o documento localmente e não empurrar produz exatamente o mesmo efeito.
+Ficaram divergentes duas vezes, e a segunda foi pior que a primeira:
+
+- entre **05/08 e 12/08**, por dois commits de documentação, `6a8dc6a` e `f794706` — justamente os que corrigiam o total de testes e registravam a 20D. Quem clonasse `origin/main` naquela semana lia a versão anterior, com o total errado e a 20D descrita como não merjada. Empurrados em 12/08/2026 com autorização explícita;
+- em **15/08**, por **cinco** commits, e desta vez não era só documentação. O merge `8ba6ff5`, da correção do limitador de taxa, ficou parado na `main` local enquanto este documento já afirmava — no cabeçalho, na lista de merges e na seção 5 — que a correção estava pronta. Produção seguia com o `HttpxRestTransport` que *recusa* a requisição quando o balde local nega, ou seja, com o defeito que perderia duas séries por ciclo em silêncio. Descoberto e empurrado em 15/08/2026 com autorização explícita.
+
+A diferença entre as duas ocorrências é a que interessa. Documentação defasada engana quem lê; **código não empurrado engana quem mede**. O documento descrevia um comportamento que produção não tinha, e a única razão de isso não ter causado dano é que o monitor de funding estava desligado — se o pré-voo tivesse seguido para a ativação sem conferir o `git status`, o defeito teria sido reproduzido em produção **depois** de já constar como corrigido aqui.
+
+Lição que já se repetiu, agora nos dois sentidos e nos dois tipos de conteúdo: **um merge na `main` só está terminado quando este documento é atualizado no mesmo movimento — e nem o merge nem o commit que atualiza o documento estão terminados enquanto não sobem.** Como o push é deploy, o intervalo entre merjar e empurrar é uma janela em que produção e documentação discordam, e quem abrir a próxima sessão parte da versão errada. Corrigir o documento localmente e não empurrar produz exatamente o mesmo efeito.
+
+Corolário prático, que é o que de fato pegou o problema desta vez: **`git status --short --branch` responde `ahead N`, e esse número é a primeira coisa a olhar numa sessão nova** — antes de confiar em qualquer afirmação deste documento sobre o que está em produção.
 
 ### Base conhecida
 
@@ -150,14 +165,38 @@ O arquivo `CLAUDE_CODE_PROMPT_INICIAL.txt` permanece fora do versionamento: dupl
 ### Última validação completa
 
 ```text
-1290 passed, 20 deselected, 2 warnings in 155.72s   (15/08/2026)
+1290 passed, 20 deselected, 2 warnings in 164.41s   (15/08/2026, antes do push)
 git diff --check: aprovado
 node --check auth.js: sintaxe aprovada
 node --check dashboard.js: sintaxe aprovada
 auditoria de flags financeiras: nenhuma ocorrência True em app/
 varredura de segredos no diff: nenhum indício
-integração: 11 passed (10 de venue smoke + 1 de event loop)
+integração: 20 disponíveis (10 de venue smoke, 1 de event loop, 9 de funding)
 ```
+
+O teste instável de `test_paper_certification_assurance_gate_history_runtime.py` passou nesta execução.
+
+#### Verificação em produção logo após o push de 15/08/2026
+
+```text
+GET /health                     200  {"status":"healthy","version":"0.1.0"}
+GET /auth/config                200  enabled=true  dashboard_required=true
+GET /rota-inexistente-controle  404  (controle)
+GET /crypto/scanner/status      401
+GET /crypto/funding/status      401
+GET /crypto/funding/snapshot    401
+GET /docs                       404  (API_DOCS_ENABLED=false)
+
+coletor da Fase 17   cycles 1 -> 15 em 14 min, 0 falhas, READY
+flags                read_only=true; execution_authorized,
+                     financial_execution e order_submission_available false
+```
+
+O par **`404` no controle e `401` nos endpoints cripto** é a evidência que importa, pela razão registrada no bloco da Fase 20C: prova que as rotas existem **e** que a autenticação do roteador não virou no-op. Um `401` isolado não prova nada sem o controle ao lado.
+
+Os endpoints de funding devolverem `401`, e não `404`, é a confirmação de que a Fase 31B subiu — as rotas passaram a existir em produção neste push.
+
+A progressão `cycles 1 -> 15` em catorze minutos, com o intervalo de 60 s, é o que prova que o processo novo subiu e ficou estável. O contador em `1` logo após o push é o reinício do deploy, não hibernação: o `/health` respondeu `200` imediatamente antes, então o serviço já estava acordado.
 
 Evolução: 688 antes da Fase 18, 752 depois dela, 799 com a 19A, 840 com a 19B, 880 com a 19C1, 912 com a 19C2, 939 com a 20A, 965 com a 20B, 981 com a 20C, 996 com o painel da 20D, 997 com o teste de cache-busting que veio logo atrás no commit `5c4e89d`, 1027 com os 30 testes das pendências sem fase de 12/08/2026, 1039 com os 12 da correção do event loop, 1080 com os 41 do circuit breaker por venue, ambos em 13/08/2026, 1121 com os 41 da Fase 21A, 1148 com os 27 da 21B, 1184 com os 36 da 21C 1223 com os 39 da Fase 31A, em 14/08/2026, 1266 com os 43 da 31B, 1282 com os 16 da 31C e **1290** com os 8 da espera no limitador local, todas em 15/08/2026. Mais **20** de integracao, fora da suite padrao: 10 de venue smoke, 1 de event loop e 9 de funding.
 
@@ -3021,8 +3060,18 @@ de experiência de login da seção 4 e fechada a exposição pública de
 Em 13/08/2026 foi corrigido o defeito de event loop do coletor cripto,
 que a ativação revelou, merjado na main pelo commit 54fd4e2. No mesmo
 dia a Binance baniu o IP compartilhado do Render (HTTP 418) e a resposta
-foi o circuit breaker por venue, merjado pelo commit f3dc549. São 1080
-testes aprovados.
+foi o circuit breaker por venue, merjado pelo commit f3dc549.
+
+Em 15/08/2026 o pré-voo de ligar o funding revelou o defeito do limitador
+de taxa local, corrigido pelo commit 8ba6ff5. São 1290 testes aprovados,
+mais 20 de integração fora da suíte padrão.
+
+Tudo isso está em produção desde 15/08/2026, quando main foi empurrada e
+voltou a ficar sincronizada com origin/main. Antes desse push havia cinco
+commits parados na main local, incluindo a correção do limitador — este
+documento já a descrevia como pronta enquanto produção não a tinha. Por
+isso o passo 1 abaixo importa: olhe o "ahead N" antes de confiar em
+qualquer afirmação daqui sobre o que está implantado.
 
 A Binance segue em CRYPTO_SCANNER_VENUES em produção, junto com OKX e
 Bybit. O circuit breaker cuida do banimento sozinho: sonda a venue no
@@ -3050,11 +3099,16 @@ CEX-CEX é estruturalmente inviável, e funding é a primeira mecânica que
 fecha a conta. Daí a Fase 31, acrescentada fora da ordem, agora completa
 nos três incrementos, merjada e em produção.
 
-O monitor de funding vem desligado por default. Ligá-lo em produção exige
+O monitor de funding vem desligado por default e SEGUE DESLIGADO em
+produção — é a próxima decisão em aberto. Ligá-lo exige
 CRYPTO_FUNDING_ENABLED=true no Render, e o intervalo default é de 900
 segundos porque funding liquida a cada 8 horas. Vale rever
-CRYPTO_FUNDING_PAIRS antes de ligar: o default traz os majors, mas a
-medição mostrou o funding interessante em LINK, DOGE e OP.
+CRYPTO_FUNDING_PAIRS antes de ligar: o default traz os majors
+(BTC/USDT,ETH/USDT,SOL/USDT), mas a medição mostrou o funding
+interessante em LINK, DOGE e OP. Ampliar a lista é seguro desde a
+correção do limitador: 3 venues x 5 pares dá 15 requisições por ciclo
+contra um balde de capacidade 10, e é exatamente o caso que o defeito
+quebrava em silêncio.
 Nenhuma execução real deverá ser habilitada sem autorização explícita e sem
 cumprir o checklist definido no CLAUDE.md.
 
