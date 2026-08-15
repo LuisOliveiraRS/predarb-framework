@@ -26,6 +26,7 @@ seção 8 do CLAUDE.md.
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Callable, Mapping
 
@@ -83,6 +84,8 @@ class HttpxRestTransport:
         ) = None,
         rate_limiter: TokenBucketRateLimiter | None = None,
         metrics: ConnectorMetrics | None = None,
+        wait_for_rate_limit: bool = False,
+        maximum_wait_seconds: float = 5.0,
     ) -> None:
         if client is None and client_factory is None:
             raise TransportError(
@@ -95,6 +98,16 @@ class HttpxRestTransport:
         self._cycle_client: httpx.AsyncClient | None = None
         self._rate_limiter = rate_limiter
         self._metrics = metrics
+        self._wait_for_rate_limit = bool(wait_for_rate_limit)
+
+        if maximum_wait_seconds <= 0:
+            raise TransportError(
+                "maximum_wait_seconds deve ser positivo."
+            )
+
+        self._maximum_wait_seconds = float(
+            maximum_wait_seconds
+        )
 
     @asynccontextmanager
     async def cycle(self) -> AsyncIterator["HttpxRestTransport"]:
@@ -141,7 +154,7 @@ class HttpxRestTransport:
         *,
         params: Mapping[str, Any] | None = None,
     ) -> Any:
-        self._check_rate_limit()
+        await self._acquire_rate_limit()
 
         try:
             response = await self._active_client.get(
@@ -203,20 +216,70 @@ class HttpxRestTransport:
                 f"Resposta ilegível em {url}."
             ) from exc
 
-    def _check_rate_limit(self) -> None:
+    async def _acquire_rate_limit(self) -> None:
+        """Obtém permissão do limitador local.
+
+        Em modo de espera, aguarda o balde repor em vez de
+        recusar. Derrubar a **própria** requisição por causa do
+        **próprio** limitador preventivo não protege a venue de
+        nada — só abre buraco no dado. A seção 19C1 justifica o
+        limitador dizendo que esperar localmente é mais barato
+        que ser bloqueado pela venue; recusar não é esperar.
+
+        A espera é limitada. Sem teto, uma configuração absurda
+        travaria o ciclo inteiro em silêncio.
+
+        Descoberto em 15/08/2026, ao ligar o monitor de funding:
+        12 requisições em paralelo contra um balde de capacidade
+        10 perdiam 2 séries **todo ciclo**, de forma
+        determinística. O scanner de books nunca expôs isso
+        porque faz três.
+        """
+
         if self._rate_limiter is None:
             return
 
         if self._rate_limiter.try_acquire():
             return
 
+        if not self._wait_for_rate_limit:
+            self._record_rate_limit()
+
+            wait = (
+                self._rate_limiter.seconds_until_available()
+            )
+
+            raise RateLimitExceededError(
+                "Limite local atingido. Aguarde "
+                f"{wait}s antes da próxima requisição."
+            )
+
+        waited = 0.0
+
+        while waited < self._maximum_wait_seconds:
+            pending = float(
+                self._rate_limiter.seconds_until_available()
+            )
+
+            # Piso pequeno para nao girar em falso quando o
+            # balde reporta zero mas outra corrotina levou o
+            # token antes de nos.
+            delay = min(
+                max(pending, 0.01),
+                self._maximum_wait_seconds - waited,
+            )
+
+            await asyncio.sleep(delay)
+            waited += delay
+
+            if self._rate_limiter.try_acquire():
+                return
+
         self._record_rate_limit()
 
-        wait = self._rate_limiter.seconds_until_available()
-
         raise RateLimitExceededError(
-            "Limite local atingido. Aguarde "
-            f"{wait}s antes da próxima requisição."
+            "Limite local atingido e a espera de "
+            f"{self._maximum_wait_seconds}s se esgotou."
         )
 
     def _record_error(self, detail: str) -> None:
