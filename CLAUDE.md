@@ -311,6 +311,38 @@ Duas consequências práticas:
 
 O `WebFetch` não serve para acordar o serviço — ele devolve o corpo vazio no `503` e ainda **cacheia a resposta por 15 minutos por URL**, então a repetição imediata devolve o mesmo erro. Use `Invoke-WebRequest` com timeout folgado, ou varie a query string a cada tentativa.
 
+##### O processo é reciclado sempre que o tráfego para — medido em 16/08/2026
+
+A frase acima, "depois de um período ocioso", ficou vaga por um ano de uso e custou um falso alarme. O comportamento foi medido:
+
+```text
+02:13 UTC   cycles=0  last_started_at=null   (processo recem-nascido)
+03:01 UTC   cycles=3  READY                  (outro processo, iniciado ~02:58)
+```
+
+Entre as duas observações não houve tráfego, e o contador não avançou de 0 para 45 como um processo contínuo faria. **Job interno não segura o serviço acordado**: a hibernação do Render Free olha tráfego HTTP de entrada, e o APScheduler rodando lá dentro não conta.
+
+Com tráfego contínuo, a cada 20 s, o coletor se comporta perfeitamente:
+
+```text
+03:01:24  cycles=3  READY   last_started_at 03:01:02
+03:02:06  cycles=4  READY                   03:02:02
+03:03:16  cycles=5  READY                   03:03:02
+03:04:21  cycles=6  READY                   03:04:02
+03:05:21  cycles=7  READY                   03:05:02
+03:06:06  cycles=8  RUNNING                 03:06:02
+```
+
+Um ciclo por minuto, no segundo `:02` cravado, zero falhas. **`cycles=0` com `last_started_at=null` não é defeito e não é regressão** — é processo com menos de um intervalo de vida. Antes de investigar scheduler, sustente tráfego por três minutos e reamostre; foi o que descartou a hipótese de regressão em 16/08/2026.
+
+A consequência séria disso está na Fase 31B, na seção 5: um coletor cujo intervalo se aproxima da janela de hibernação quase nunca chega a rodar.
+
+##### Sonda isolada não vale como evidência neste host
+
+Na mesma medição, **2 de 10 requisições falharam na conexão** — sem resposta alguma, nem `503` —, com o serviço comprovadamente de pé nas amostras vizinhas, um minuto antes e um minuto depois.
+
+Vinte por cento de falha transitória. Isso amplia a regra do `503`: qualquer diagnóstico em produção precisa de **amostra repetida**, porque aqui nem chegar a haver resposta é evento comum. Uma sonda solitária que falha não significa nada.
+
 ### Autenticação em produção — ATIVA desde 02/08/2026
 
 A autenticação da Fase 13B passou a ser **exigida** no ambiente do Render. Estado verificado em 02/08/2026:
@@ -1641,11 +1673,21 @@ core/application.py      registro condicional do job e do roteador
 
 A forma é a da Fase 17, repetida de propósito: single-flight com `Lock` de thread, snapshot em memória, ler não coleta, desligado por default, autenticação no roteador e não rota a rota. As diferenças são de domínio, não de arquitetura — com duas exceções que valem registro justamente porque copiar a regra do scanner seria o caminho fácil e errado.
 
-#### O intervalo acompanha o dado, não o hábito
+#### O intervalo acompanha o dado, não o hábito — e depois esbarrou na hospedagem
 
 Default de **900 segundos**, não 60.
 
 Funding liquida a cada oito horas. Copiar o intervalo do scanner de books coletaria 480 vezes mais rápido do que o dado muda, e o único efeito seria carga upstream — contra a mesma venue que já baniu o IP compartilhado do Render uma vez. O intervalo de um coletor deve sair da taxa de mudança do dado, não de outro coletor que por acaso existia antes.
+
+**O raciocínio estava certo e ainda assim o número estava errado.** Em produção, `900` foi baixado para **300** em 16/08/2026, e o motivo não é o dado — é a hospedagem.
+
+O Render Free recicla o processo assim que o tráfego de entrada para, e a janela é da ordem de quinze minutos. Medição na seção 4. Com intervalo de 900 s, o primeiro ciclo de funding dispara **exatamente na fronteira** em que o processo tende a cair, então só coleta se alguém estiver navegando no dashboard por quinze minutos seguidos. Foi por isso que a primeira ativação mostrou `Ciclos 1` e o painel aparecia vazio nas visitas seguintes.
+
+O coletor da Fase 17 nunca sofreu disso porque cicla a cada 60 s: qualquer janela acordada de um minuto já produz dado.
+
+A 300 s caem três ciclos por janela de quinze minutos em vez de um na borda. O custo upstream continua desprezível — 5 pares × 3 venues a cada 5 minutos dá **1 requisição por minuto por venue**, exatamente o que o scanner de books já faz desde 12/08/2026 sem incidente.
+
+**A lição generalizável, que vale para qualquer coletor futuro:** o intervalo tem **dois** tetos, não um. O de cima é a taxa de mudança do dado — passar dele é desperdício e carga upstream. O de baixo é a janela de vida do processo — passar dele é um coletor que quase nunca roda. A 31B enxergou o primeiro e não o segundo. Enquanto a hospedagem hibernar, nenhum intervalo deve chegar perto de quinze minutos, por mais lento que o dado seja.
 
 #### Uma venue basta
 
@@ -1683,9 +1725,12 @@ Os números **batem exatamente** com os do script avulso de 14/08/2026, o que é
 
 ```text
 CRYPTO_FUNDING_PAIRS=BTC/USDT,LINK/USDT,DOGE/USDT,OP/USDT,INJ/USDT
+CRYPTO_FUNDING_INTERVAL_SECONDS=300     # baixado de 900 em 16/08/2026
 ```
 
 Primeiro ciclo: **15 séries de 15 esperadas, 0 falhas, READY**.
+
+O intervalo foi corrigido no dia seguinte, quando ficou claro que 900 s cai na fronteira da hibernação do Render Free — a decisão está logo acima, e a medição na seção 4.
 
 Esse 15 de 15 é a prova em produção da correção do limitador. Cinco pares em três venues disparam quinze requisições paralelas contra um balde de capacidade dez; com o código anterior, **cinco teriam sido recusadas em silêncio** e o painel mostraria dez linhas com cara de completo. O monitor foi ligado no primeiro dia em que isso era seguro.
 
@@ -3184,6 +3229,12 @@ em 15/08/2026, com CRYPTO_FUNDING_ENABLED=true e cinco pares:
 BTC/USDT,LINK/USDT,DOGE/USDT,OP/USDT,INJ/USDT. Primeiro ciclo entregou
 15 series de 15, sem falhas. Continua somente leitura: coletar taxa
 publica nao abre posicao nenhuma.
+
+CRYPTO_FUNDING_INTERVAL_SECONDS foi baixado de 900 para 300 em
+16/08/2026. O motivo nao e o dado -- funding liquida a cada 8h -- e sim
+a hospedagem: o Render Free recicla o processo quando o trafego para, e
+um intervalo de 900 s dispara na fronteira da hibernacao, entao quase
+nunca chega a rodar. Ver a secao 4 para a medicao e a 31B para a licao.
 
 Cuidado ao ampliar CRYPTO_FUNDING_PAIRS. Cada serie e uma requisicao, o
 ciclo dispara venues x pares em paralelo, e a espera local e limitada em
