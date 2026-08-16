@@ -105,11 +105,18 @@ def build_funding_service(
     # ultrapassa a capacidade do balde com facilidade. Esperar a
     # reposicao e o comportamento certo: recusar a propria
     # requisicao nao protege a venue, so perde a serie.
+    #
+    # decimal_numbers=True porque a KuCoin publica a taxa como
+    # numero JSON, e o decodificador padrao a entregaria como
+    # float -- proibido em valor financeiro pela secao 28. E
+    # opt-in de proposito: o scanner de books em producao segue
+    # com o comportamento anterior, sem mudanca de blast radius.
     if client is not None:
         transport = HttpxRestTransport(
             client,
             rate_limiter=limiter,
             wait_for_rate_limit=True,
+            decimal_numbers=True,
         )
     else:
         timeout = float(
@@ -128,6 +135,7 @@ def build_funding_service(
             client_factory=client_factory,
             rate_limiter=limiter,
             wait_for_rate_limit=True,
+            decimal_numbers=True,
         )
 
     sources: dict[str, Any] = {

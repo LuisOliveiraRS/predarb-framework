@@ -18,7 +18,9 @@
 >
 > Daí a **Fase 31**, acrescentada fora da ordem: monitor de funding e base. Os três incrementos — **31A** domínio e parsers, **31B** coletor e API, **31C** painel — foram merjados juntos na `main` pelo commit `a2bb55f`. O monitor vem **desligado por default** e foi **ligado em produção em 15/08/2026**, com cinco pares e somente leitura — ver a validação na seção 5.
 >
-> Em **15/08/2026**, o pré-voo de ligar o funding revelou o defeito do limitador de taxa local, corrigido e merjado pelo commit `8ba6ff5`. São **1290 testes aprovados**, mais 20 de integração.
+> Em **15/08/2026**, o pré-voo de ligar o funding revelou o defeito do limitador de taxa local, corrigido e merjado pelo commit `8ba6ff5`.
+>
+> Em **16/08/2026** veio a **Fase 22A**, fora da ordem: funding público de Gate.io e KuCoin, para o carrego que o usuário escolheu operar. Ela revelou uma conversão silenciosa de `float` que estava latente no parser desde a 31A. São **1305 testes aprovados**, mais 34 de integração. Está em branch, **ainda não merjada**.
 >
 > **Tudo acima está em produção desde 15/08/2026**, quando `main` foi empurrada com autorização explícita e voltou a ficar sincronizada com `origin/main`. Até esse push, a correção do limitador estava merjada localmente mas **não implantada** — ver a seção 3, porque a lição vale mais que o incidente.
 
@@ -1762,9 +1764,101 @@ O INJ mostra o mesmo invertido: média −9,57% contra mediana −1,40% na Binan
 
 Pode ser real, porque venues divergem em funding. Mas atenção ao raciocínio: a consistência com a medição de 14/08 **não distingue as hipóteses**, já que as duas atravessaram o mesmo parser. Confirmar uma série da Bybit contra a página pública dela é a checagem que ainda não foi feita, e ela precisa vir antes de qualquer decisão que use esse número.
 
+**Respondida em 16/08/2026: a Bybit paga menos mesmo, e o parser está certo.**
+
+A verificação foi escrita **sem usar nada de `funding/venues.py`** — aritmética do zero, em `Decimal`, direto do JSON cru das três venues. Esse era o ponto: reaproveitar nosso parser faria um eventual defeito se confirmar sozinho, que é precisamente a armadilha que a pergunta apontava.
+
+```text
+BTC/USDT, 21 amostras, calculo independente
+
+BYBIT     8h   anual(media)=4,83%   anual(mediana)=4,51%
+BINANCE   8h   anual(media)=6,69%   anual(mediana)=7,30%
+OKX       8h   anual(media)=8,12%   anual(mediana)=9,04%
+```
+
+A **mediana da Bybit bate exatamente** com a do painel — 4,51% nos dois. A média deu 4,64% no painel e 4,83% na conferência, e a diferença tem causa identificada: uma liquidação nova entrou na janela entre uma coleta e outra, então as 21 amostras não são as mesmas. Que a mediana coincida é a confirmação mais forte, justamente por ser robusta a esse deslocamento.
+
+As taxas cruas mostram que também não é teto artificial: variam de 0,0003% a 0,0098%, com média genuinamente menor. **As cinco linhas da Bybit no painel são confiáveis.**
+
+Método que vale reter: quando a dúvida é "o número está errado ou o mundo é assim?", a checagem só serve se **não compartilhar código** com o que se quer verificar. Repetir a medição com o mesmo parser teria dado o mesmo resultado nas duas hipóteses.
+
 **O spread entre venues é maior que o próprio carrego.** LINK a 10,69% na OKX e 4,85% na Bybit são 5,8 pontos no mesmo par e no mesmo instante. Isso sugere uma mecânica não medida: vendido no perpétuo de uma venue e comprado no de outra coleta a diferença sem tocar em spot.
 
 Fica registrado como **candidato, não recomendação** — são derivativos nas duas pernas, então a pergunta regulatória da seção 23 não só continua como dobra.
+
+### 22A — funding público de Gate.io e KuCoin
+
+Implementada em 16/08/2026, fora da ordem original da Fase 22 e com alvo diferente do que ela previa. 1290 testes antes, **1305** depois, mais 34 de integração — sendo que 6 desses 34 apareceram sozinhos, porque `test_integration_funding_smoke.py` parametriza sobre `FUNDING_VENUES` e passou a cobrir as duas venues novas sem uma linha a mais.
+
+```text
+funding/models.py             +moment_from_seconds
+funding/venues.py             +GATE, +KUCOIN, unidade de tempo por venue,
+                              recusa explicita de float em _build
+funding/factory.py            decimal_numbers=True no transporte
+connectors/http_transport.py  +decimal_numbers (opt-in)
+tests/test_phase22a_gate_kucoin_funding.py            +15
+tests/test_integration_gate_kucoin_funding_smoke.py   +8 (integration)
+```
+
+Por que 22A e não 22: a Fase 22 do roadmap é sobre **books públicos** de Kraken, Coinbase e KuCoin, para arbitragem espacial. Esta entrega é de **funding**, nas venues que o usuário escolheu em 16/08/2026, e serve ao carrego — não à arbitragem espacial, que a medição de 14/08 já mostrou inviável. Reaproveita o número da fase para não inventar outro, com o escopo dito.
+
+Somente dados públicos: nenhuma credencial, nenhuma conta privada, nenhuma execução.
+
+#### As duas venues quebraram premissas que as três primeiras deixaram passar
+
+Formatos confirmados contra as APIs reais **antes de uma linha de código**, como a seção 29 exige. Foi o que fez as duas armadilhas aparecerem cedo.
+
+**A Gate.io publica o instante em segundos.** As outras quatro usam milissegundos, e `moment_from_milliseconds` alimentado com segundos devolve uma data de **1970 sem erro nenhum** — o intervalo derivado sai mil vezes menor e o anualizado infla por 876.000, transformando 0,0015% em 1.314% ao ano. A faixa de sanidade da 31A pegaria, mas melhor não criar o erro do que confiar em pegá-lo. A unidade passou a ser **declarada pela venue**, via o parâmetro `moment` de `_build`, em vez de assumida por todos.
+
+**A KuCoin publica a taxa como número JSON**, `1.1e-05`, e não como string. Com o decodificador padrão isso vira `float` antes de qualquer código nosso rodar.
+
+#### O laundering que já existia, e que só uma venue nova revelaria
+
+Aqui está o achado que vale mais que a fase. A primeira suposição foi que o domínio recusaria o float, porque `to_decimal` levanta `PrecisionError`. **Errado.** O `_build` fazia `rate=str(raw_rate)`, e o teste mostrou o que isso produz:
+
+```text
+aceitos: 1   descartados: 0
+rate = Decimal('0.000011')
+```
+
+Não é fail-closed: é conversão silenciosa. Exatamente a que a Fase 18 recusou ao proibir `float` em `to_decimal` — *"uma conversão silenciosa cumpriria a letra e violaria o espírito"* — reintroduzida por um `str()` no caminho do parser, e latente desde a 31A porque Binance, OKX e Bybit publicam string.
+
+A correção tem duas camadas, e as duas são necessárias:
+
+- **`decimal_numbers` no transporte**, decodificando com `json.loads(..., parse_float=Decimal)`. Assim o float **nunca existe**, em vez de ser convertido depois;
+- **`_build` recusa `float` explicitamente**, mandando a entrada para `skipped` com o motivo. É a guarda que faz esquecer a primeira camada falhar alto.
+
+A segunda camada provou seu valor no mesmo dia: os testes de fumaça da 31A, que decodificavam com `response.json()`, passaram a falhar para a KuCoin com série vazia. Falha barulhenta, causa óbvia no motivo do `skipped`. Sem ela, aqueles testes teriam passado com taxas laundered e ninguém saberia.
+
+Lição irmã da que a 21A registrou sobre `default=` do `json` não ser guarda contra float: **`str()` também não é**. As duas conversões parecem inofensivas e as duas apagam a fronteira que a seção 28 existe para manter.
+
+**`decimal_numbers` é opt-in de propósito.** O scanner de books em produção segue com o comportamento anterior, sem mudança de alcance — a mesma disciplina do `wait_for_rate_limit`.
+
+#### Outros detalhes que só a resposta real mostrou
+
+- a **KuCoin** herdou do BitMEX o ticker `XBT` para o bitcoin, e perpétuo leva sufixo `M`: `XBTUSDTM`. Símbolo errado devolve **lista vazia**, que se disfarça de "a venue não lista esse par" — o pior desfecho, porque parece resposta;
+- o endpoint de funding da KuCoin **não aceita `limit`**: filtra por janela `from`/`to` em milissegundos. A quantidade pedida é convertida em janela com folga de dois dias, para que um par de 4 h também devolva amostras suficientes;
+- a **Gate.io declara** `funding_interval: 28800` no endpoint de contrato. Não passamos a usá-lo — derivar continua certo —, mas serve de conferência cruzada.
+
+Um teste da 31A precisou ser reescrito: ele exigia literalmente `5` entre os parâmetros de toda venue, o que era verdade para as três primeiras e virou falso com a KuCoin. Passou a cobrar a **intenção** — a amostragem pedida chega de alguma forma, por `limit` ou por janela — em vez do mecanismo de uma venue específica.
+
+#### Ciclo real com as cinco venues
+
+```text
+10 series (5 venues x 2 pares), 0 erros, intervalo 8.00h em todas
+
+BTC/USDT   BINANCE   6,690%      LINK/USDT  OKX       10,693%
+BTC/USDT   BYBIT     4,833%      LINK/USDT  BINANCE    9,609%
+BTC/USDT   GATE      6,017%      LINK/USDT  KUCOIN     7,527%
+BTC/USDT   KUCOIN    6,753%      LINK/USDT  GATE       6,867%
+BTC/USDT   OKX       8,121%      LINK/USDT  BYBIT      4,440%
+```
+
+Os três valores de BTC que já tinham conferência independente batem na terceira casa: Bybit 4,833 contra 4,83, Binance 6,690 contra 6,69, OKX 8,121 contra 8,12. Mesma evidência que a 31B buscou — o caminho produtivo calcula o mesmo que a verificação externa.
+
+**Resultado que interessa à estratégia, e é negativo:** Gate.io e KuCoin ficam no **meio do pelotão**, não acima. Nenhuma das duas paga mais que a OKX, que segue liderando nos dois pares. Acrescentar essas venues **não revelou funding melhor** — revelou que o que já monitorávamos cobria bem o espectro.
+
+O que as cinco venues fazem é alargar o spread entre a maior e a menor: em LINK, 10,69% na OKX contra 4,44% na Bybit são **6,25 pontos**. Isso reforça o candidato já registrado no bloco da 31B — perpétuo contra perpétuo — sem torná-lo recomendação.
 
 ### 31C — painel do monitor de funding
 
@@ -2806,6 +2900,14 @@ Objetivo acordado em 14/08/2026: **verificar o motor**, não pesquisar o mercado
 
 Mesmas exigências da Fase 19.
 
+**22A — funding público de Gate.io e KuCoin. CONCLUÍDA em 16/08/2026.** Detalhes na seção 5.
+
+Entrou fora da ordem e com alvo diferente do que esta fase previa: o usuário escolheu, em 16/08/2026, carrego de funding em Bybit, Gate.io e KuCoin, com escopo de **dados públicos** nesta rodada. Como a Bybit já estava coberta, a 22A acrescentou as outras duas ao monitor de funding.
+
+Note que isso **não** é o que o título desta fase descreve. A Fase 22 original é sobre **books** públicos para arbitragem espacial — e a medição de 14/08 mostrou aquela estratégia inviável, então os books de Kraken e Coinbase deixaram de ter urgência. O que sobrou de pé para eles é o argumento não testado: atendem público e trilhos fiduciários diferentes das venues asiáticas, e podem divergir por razão estrutural em vez de por iliquidez.
+
+Resultado da 22A que interessa ao planejamento: **Gate.io e KuCoin não pagam mais funding que as três já monitoradas** — ficam no meio do pelotão, com a OKX seguindo à frente. Acrescentar venues alargou o spread entre extremos, não o topo.
+
 ### Fase 23 — Jupiter e 1inch read-only
 
 - quotes/rotas;
@@ -3039,10 +3141,16 @@ Após restart:
 [ ] autorização explícita
 [ ] canary limitado
 [ ] rollback operacional
-[ ] base regulatória respondida (CMN 5.298, derivativo offshore)
+[~] base regulatória respondida (CMN 5.298, derivativo offshore)
+    -> 16/08/2026: decisao explicita do usuario de seguir SEM
+       responder. Nao foi respondida; foi dispensada.
 ```
 
 O último item entrou em 15/08/2026 e é o único do checklist que **não se resolve escrevendo código**. Vale para qualquer estratégia que fique vendida em perpétuo, o que inclui o carrego de funding da Fase 31. Detalhes e o que já foi conferido estão na seção 23, sob a Fase 27.
+
+**Em 16/08/2026 o usuário decidiu seguir sem respondê-lo**, e a decisão fica registrada em vez de a análise ser apagada — as duas coisas são diferentes, e daqui a alguns meses ninguém lembra qual foi o caso. O item continua no checklist, marcado como dispensado e não como cumprido.
+
+Registro factual que acompanha a decisão, e que não a contradiz: a escolha de operar em Bybit, Gate.io e KuCoin **não altera a pergunta**, porque ela era sobre o instrumento — perpétuo offshore para residente no Brasil — e não sobre a venue. As três são offshore, e a Bybit já era uma das monitoradas.
 
 ---
 

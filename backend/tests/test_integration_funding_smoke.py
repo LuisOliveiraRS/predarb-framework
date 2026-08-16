@@ -16,6 +16,7 @@ formato amanhã — este teste é a guarda contínua.
 Somente endpoints públicos. Nenhuma credencial, nenhuma ordem.
 """
 
+import json
 from decimal import Decimal
 
 import httpx
@@ -28,6 +29,20 @@ from app.crypto_arbitrage.funding.venues import FUNDING_VENUES
 PAIR = build_pair("BTC", "USDT")
 
 pytestmark = pytest.mark.integration
+
+
+def decode(response: httpx.Response):
+    """Decodifica como a produção decodifica.
+
+    `response.json()` usa o decodificador padrão, que entrega
+    `float` — e a KuCoin publica a taxa como número JSON, então
+    o parser recusaria tudo e a série viria vazia. A fábrica de
+    funding liga `decimal_numbers=True` no transporte desde
+    16/08/2026, e este teste precisa espelhar isso, sob pena de
+    exercitar uma configuração que ninguém roda.
+    """
+
+    return json.loads(response.text, parse_float=Decimal)
 
 
 @pytest.fixture(scope="module")
@@ -55,7 +70,7 @@ def test_funding_history_parses_from_the_real_venue(
     )
 
     result = spec["parse"](
-        response.json(),
+        decode(response),
         instrument_id=symbol,
     )
 
@@ -76,7 +91,7 @@ def test_the_interval_is_derivable_from_the_real_venue(
     url, params = spec["request"](symbol, limit=10)
 
     series = spec["parse"](
-        client.get(url, params=params).json(),
+        decode(client.get(url, params=params)),
         instrument_id=symbol,
     ).as_series()
 
@@ -106,7 +121,7 @@ def test_the_annualized_rate_is_within_sane_bounds(
     url, params = spec["request"](symbol, limit=10)
 
     series = spec["parse"](
-        client.get(url, params=params).json(),
+        decode(client.get(url, params=params)),
         instrument_id=symbol,
     ).as_series()
 

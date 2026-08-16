@@ -27,7 +27,9 @@ seção 8 do CLAUDE.md.
 from __future__ import annotations
 
 import asyncio
+import json
 from contextlib import asynccontextmanager
+from decimal import Decimal
 from typing import Any, AsyncIterator, Callable, Mapping
 
 import httpx
@@ -86,6 +88,7 @@ class HttpxRestTransport:
         metrics: ConnectorMetrics | None = None,
         wait_for_rate_limit: bool = False,
         maximum_wait_seconds: float = 5.0,
+        decimal_numbers: bool = False,
     ) -> None:
         if client is None and client_factory is None:
             raise TransportError(
@@ -99,6 +102,7 @@ class HttpxRestTransport:
         self._rate_limiter = rate_limiter
         self._metrics = metrics
         self._wait_for_rate_limit = bool(wait_for_rate_limit)
+        self._decimal_numbers = bool(decimal_numbers)
 
         if maximum_wait_seconds <= 0:
             raise TransportError(
@@ -206,6 +210,20 @@ class HttpxRestTransport:
             )
 
         try:
+            if self._decimal_numbers:
+                # A KuCoin publica `fundingRate` como NUMERO JSON,
+                # e nao como string: `1.1e-05`. Com o decodificador
+                # padrao isso vira `float` antes de qualquer codigo
+                # nosso rodar, e a secao 28 proibe float em valor
+                # financeiro. Decodificar com parse_float=Decimal
+                # faz o float NUNCA existir -- diferente de
+                # converter depois, que cumpriria a letra e
+                # violaria o espirito, como a Fase 18 registrou.
+                return json.loads(
+                    response.text,
+                    parse_float=Decimal,
+                )
+
             return response.json()
         except ValueError as exc:
             self._record_error(
