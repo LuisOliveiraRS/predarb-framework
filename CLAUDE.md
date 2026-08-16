@@ -16,7 +16,7 @@
 >
 > Em seguida, duas medições feitas com a 21C recém-pronta **redirecionaram o roadmap**, e estão registradas na seção 5. A arbitragem espacial CEX-CEX é estruturalmente inviável — 2,19 bps de edge no melhor de dezoito pares contra 40 bps de custo — e pares menos líquidos são piores, não melhores. Funding é a primeira mecânica medida que fecha a conta.
 >
-> Daí a **Fase 31**, acrescentada fora da ordem: monitor de funding e base. Os três incrementos — **31A** domínio e parsers, **31B** coletor e API, **31C** painel — foram merjados juntos na `main` pelo commit `a2bb55f`. O monitor vem **desligado por default** e está desligado em produção.
+> Daí a **Fase 31**, acrescentada fora da ordem: monitor de funding e base. Os três incrementos — **31A** domínio e parsers, **31B** coletor e API, **31C** painel — foram merjados juntos na `main` pelo commit `a2bb55f`. O monitor vem **desligado por default** e foi **ligado em produção em 15/08/2026**, com cinco pares e somente leitura — ver a validação na seção 5.
 >
 > Em **15/08/2026**, o pré-voo de ligar o funding revelou o defeito do limitador de taxa local, corrigido e merjado pelo commit `8ba6ff5`. São **1290 testes aprovados**, mais 20 de integração.
 >
@@ -1677,6 +1677,50 @@ LINK/USDT  BINANCE  8.00h   9.50%   11.9
 
 Os números **batem exatamente** com os do script avulso de 14/08/2026, o que é a evidência que interessa: o caminho produtivo calcula o mesmo que a medição que motivou a fase. Se divergissem, um dos dois estaria errado e não haveria como saber qual.
 
+#### Ligado em produção — 15/08/2026
+
+`CRYPTO_FUNDING_ENABLED=true` definido no painel do Render, com cinco pares:
+
+```text
+CRYPTO_FUNDING_PAIRS=BTC/USDT,LINK/USDT,DOGE/USDT,OP/USDT,INJ/USDT
+```
+
+Primeiro ciclo: **15 séries de 15 esperadas, 0 falhas, READY**.
+
+Esse 15 de 15 é a prova em produção da correção do limitador. Cinco pares em três venues disparam quinze requisições paralelas contra um balde de capacidade dez; com o código anterior, **cinco teriam sido recusadas em silêncio** e o painel mostraria dez linhas com cara de completo. O monitor foi ligado no primeiro dia em que isso era seguro.
+
+A aritmética foi conferida por fora, e fecha sozinha:
+
+- `0,0100%` por 8 h × 3 por dia × 365 = **10,95%**, exatamente o "Anual (mediana)" que se repete em vários pares. Esse valor é a **taxa-base** dos perpétuos, e serve de âncora: erro de unidade não cairia num número derivável a mão;
+- dias para pagar a entrada, LINK/OKX: 31 bps ÷ (10,73%/365) = 10,5, painel mostra 10,6. OP/Bybit: 0,0031 ÷ (4,00%/365) = 28,3, painel mostra 28,3;
+- BTC contra 14/08: Binance 6,87% (era 6,84), OKX 8,10% (era 7,68), Bybit 4,64% (era 4,52). Deriva de um dia numa média móvel de sete;
+- LINK/OKX em 10,69%, idêntico à medição que motivou a fase;
+- intervalo derivado em 8,00 h nas quinze séries.
+
+##### O caso do OP: a distinção média/mediana deixou de ser teórica
+
+| OP/USDT | Média a.a. | Mediana a.a. |
+|---|---:|---:|
+| BINANCE | 7,53% | 10,95% |
+| BYBIT | **4,00%** | **10,95%** |
+| OKX | 5,63% | 10,95% |
+
+A mediana diz 10,95% nas três venues; a média, entre 4% e 7,5%. **Ler a mediana como rendimento superestimaria o OP na Bybit em 2,7 vezes.**
+
+É a primeira ocorrência em produção do caso que a 31A antecipou ao expor as duas medidas com a distinção documentada. O OP fica *tipicamente* na base e leva quedas negativas que a mediana apaga — e são exatamente essas quedas que corroem o carrego. A decisão de expor as duas, em vez de escolher uma, se pagou aqui.
+
+O INJ mostra o mesmo invertido: média −9,57% contra mediana −1,40% na Binance, negativo nas três venues. E a última taxa, −0,0429%, é cinco vezes a média — o regime negativo estava **acelerando no instante da coleta**, não é resíduo do histórico. O `nunca` na coluna de dias é a 31C funcionando: número grande sugeriria bastar esperar mais.
+
+##### Duas perguntas que a primeira coleta abriu
+
+**A Bybit é sistematicamente menor em 5 de 5 pares** — BTC 4,64 contra 6,87/8,10; LINK 4,85 contra 9,50/10,69; OP 4,00 contra 7,53/5,63; DOGE 5,46 contra 7,13/9,34. Cinco de cinco não é ruído.
+
+Pode ser real, porque venues divergem em funding. Mas atenção ao raciocínio: a consistência com a medição de 14/08 **não distingue as hipóteses**, já que as duas atravessaram o mesmo parser. Confirmar uma série da Bybit contra a página pública dela é a checagem que ainda não foi feita, e ela precisa vir antes de qualquer decisão que use esse número.
+
+**O spread entre venues é maior que o próprio carrego.** LINK a 10,69% na OKX e 4,85% na Bybit são 5,8 pontos no mesmo par e no mesmo instante. Isso sugere uma mecânica não medida: vendido no perpétuo de uma venue e comprado no de outra coleta a diferença sem tocar em spot.
+
+Fica registrado como **candidato, não recomendação** — são derivativos nas duas pernas, então a pergunta regulatória da seção 23 não só continua como dobra.
+
 ### 31C — painel do monitor de funding
 
 Implementada em 15/08/2026. Fecha a Fase 31. 1266 testes antes, 1282 depois.
@@ -1740,7 +1784,18 @@ O scanner de books nunca expôs isso porque faz três requisições por ciclo. O
 
 Correção: `wait_for_rate_limit`, opt-in no transporte. Em modo de espera, aguarda o balde repor e segue; fora dele, o comportamento anterior é preservado, então o scanner de books não mudou. A espera é **limitada** por `maximum_wait_seconds` — sem teto, uma configuração absurda travaria o ciclo inteiro em silêncio, trocando um defeito visível por um pior.
 
-Verificação: 12 de 12 séries, zero erros, 1,36 s de ciclo.
+Verificação: 12 de 12 séries, zero erros, 1,36 s de ciclo. Confirmada em produção em 15/08/2026 com 15 de 15, ao ligar o monitor com cinco pares.
+
+**A espera limitada cria um teto que nenhuma validação de boot avisa.** Com o balde de capacidade 10, reposição de 5/s e `maximum_wait_seconds=5.0`, a última requisição de um ciclo de `N` espera cerca de `(N − 10) / 5` segundos:
+
+```text
+ 4 pares x 3 venues = 12 req   ~0,4 s
+ 6 pares x 3 venues = 18 req   ~1,6 s
+11 pares x 3 venues = 33 req   ~4,6 s   <- teto pratico
+12 pares x 3 venues = 36 req   estoura
+```
+
+Passando daí o ciclo volta a perder séries — mas agora **de forma visível**, com o erro dizendo que a espera se esgotou, e não em silêncio como antes da correção. Quem ampliar `CRYPTO_FUNDING_PAIRS` além de onze pares precisa subir a capacidade do balde junto.
 
 Há teste reproduzindo a forma exata do defeito — doze corrotinas em paralelo contra um balde de dez — e outro garantindo que a espera local **não** mascara `418` da venue. Os dois lados importam: esperar por conta própria é certo, engolir recusa da venue não.
 
@@ -3124,16 +3179,17 @@ CEX-CEX é estruturalmente inviável, e funding é a primeira mecânica que
 fecha a conta. Daí a Fase 31, acrescentada fora da ordem, agora completa
 nos três incrementos, merjada e em produção.
 
-O monitor de funding vem desligado por default e SEGUE DESLIGADO em
-produção — é a próxima decisão em aberto. Ligá-lo exige
-CRYPTO_FUNDING_ENABLED=true no Render, e o intervalo default é de 900
-segundos porque funding liquida a cada 8 horas. Vale rever
-CRYPTO_FUNDING_PAIRS antes de ligar: o default traz os majors
-(BTC/USDT,ETH/USDT,SOL/USDT), mas a medição mostrou o funding
-interessante em LINK, DOGE e OP. Ampliar a lista é seguro desde a
-correção do limitador: 3 venues x 5 pares dá 15 requisições por ciclo
-contra um balde de capacidade 10, e é exatamente o caso que o defeito
-quebrava em silêncio.
+O monitor de funding vem desligado por default e foi LIGADO em producao
+em 15/08/2026, com CRYPTO_FUNDING_ENABLED=true e cinco pares:
+BTC/USDT,LINK/USDT,DOGE/USDT,OP/USDT,INJ/USDT. Primeiro ciclo entregou
+15 series de 15, sem falhas. Continua somente leitura: coletar taxa
+publica nao abre posicao nenhuma.
+
+Cuidado ao ampliar CRYPTO_FUNDING_PAIRS. Cada serie e uma requisicao, o
+ciclo dispara venues x pares em paralelo, e a espera local e limitada em
+5 s. Com 3 venues, o teto pratico e 11 pares (33 requisicoes, ~4,6 s de
+espera); a partir de 12 o ciclo volta a perder series -- agora de forma
+visivel, nao silenciosa. Nenhuma validacao de boot avisa disso.
 Nenhuma execução real deverá ser habilitada sem autorização explícita e sem
 cumprir o checklist definido no CLAUDE.md.
 
