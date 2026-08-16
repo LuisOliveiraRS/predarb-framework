@@ -320,15 +320,33 @@ def test_every_venue_declares_symbol_request_and_parse():
         assert callable(spec["parse"]), venue_id
 
 
-def test_the_requests_carry_the_symbol_and_limit():
+def test_the_requests_carry_the_symbol_and_honour_the_sample_count():
+    """A quantidade pedida precisa chegar à venue — mas nem toda
+    venue a expressa como `limit`.
+
+    Até 16/08/2026 este teste exigia literalmente `5` entre os
+    parâmetros, o que valia para as três primeiras venues e
+    passou a ser falso com a KuCoin, cujo endpoint de funding não
+    aceita `limit` e filtra por janela `from`/`to`. O teste foi
+    reescrito para cobrar a **intenção** — a amostragem pedida
+    chega de alguma forma — em vez do mecanismo de uma venue
+    específica, que era o que ele acidentalmente travava.
+    """
+
     for venue_id, spec in FUNDING_VENUES.items():
-        url, params = spec["request"](
-            spec["symbol"](PAIR),
-            limit=5,
-        )
+        simbolo = spec["symbol"](PAIR)
+        url, params = spec["request"](simbolo, limit=5)
 
         assert url.startswith("https://"), venue_id
-        assert 5 in params.values(), venue_id
+        assert simbolo in params.values(), venue_id
+
+        if "limit" in params:
+            assert params["limit"] == 5, venue_id
+            continue
+
+        # Sem `limit`, a venue precisa delimitar por janela.
+        assert {"from", "to"} <= set(params), venue_id
+        assert params["to"] > params["from"], venue_id
 
 
 # --- Parsers, com as respostas reais --------------------------

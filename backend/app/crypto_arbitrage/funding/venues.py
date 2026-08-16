@@ -18,6 +18,38 @@ Bybit    GET /v5/market/funding/history
                                     fundingRateTimestamp: str}]}}
 ```
 
+Gate.io e KuCoin entraram em 16/08/2026, com os formatos
+confirmados do mesmo jeito, antes de uma linha de código:
+
+```text
+Gate.io  GET /api/v4/futures/usdt/funding_rate
+         [{r: str, t: int SEGUNDOS}]
+
+KuCoin   GET /api/v1/contract/funding-rates
+         {code, data: [{symbol, fundingRate: NUMERO,
+                        timepoint: int ms}]}
+```
+
+E as duas quebraram uma premissa que as três primeiras deixaram
+passar despercebida:
+
+- a **Gate.io** publica `t` em **segundos**. Todas as outras usam
+  milissegundos, e `moment_from_milliseconds` alimentado com
+  segundos devolve uma data de 1970 **sem erro nenhum** — o
+  intervalo derivado sai mil vezes menor e o anualizado infla por
+  876.000. Daí a unidade ser declarada pela venue, via `moment`,
+  em vez de assumida;
+- a **KuCoin** publica `fundingRate` como **número JSON**
+  (`1.1e-05`), não como string. Com o decodificador padrão isso
+  vira `float` antes de qualquer código nosso rodar. A resposta
+  correta é decodificar com `parse_float=Decimal` no transporte,
+  para o float nunca existir. Ver a guarda em `_build`, que
+  recusa float em vez de convertê-lo.
+
+A KuCoin também usa `XBT` para o bitcoin e sufixo `M` no
+perpétuo: `XBTUSDTM`. Símbolo errado ali volta lista vazia, que
+se disfarça de "a venue não lista esse par".
+
 Três detalhes que só a resposta real mostrou:
 
 - a Binance devolve `fundingTime` com jitter de milissegundos
@@ -38,7 +70,8 @@ vai para `skipped` com o motivo, porque sumir em silêncio vira
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Mapping
+from datetime import datetime
+from typing import Any, Callable, Mapping
 
 from app.crypto_arbitrage.domain.errors import (
     FundingDataError,
@@ -48,6 +81,7 @@ from app.crypto_arbitrage.funding.models import (
     FundingRate,
     FundingSeries,
     moment_from_milliseconds,
+    moment_from_seconds,
 )
 
 
@@ -106,6 +140,27 @@ def bybit_perpetual_symbol(pair: SymbolPair) -> str:
     return f"{pair.base_asset}{pair.quote_asset}"
 
 
+def gate_perpetual_symbol(pair: SymbolPair) -> str:
+    return f"{pair.base_asset}_{pair.quote_asset}"
+
+
+# A KuCoin herdou do BitMEX o ticker `XBT` para o bitcoin, e nao
+# `BTC`. Perpetuo tambem leva sufixo `M`. Sem esses dois ajustes a
+# consulta volta vazia, que e o pior desfecho possivel: parece
+# "a venue nao lista esse par" em vez de "montamos o simbolo
+# errado".
+KUCOIN_ASSET_ALIASES: dict[str, str] = {"BTC": "XBT"}
+
+
+def kucoin_perpetual_symbol(pair: SymbolPair) -> str:
+    base = KUCOIN_ASSET_ALIASES.get(
+        pair.base_asset,
+        pair.base_asset,
+    )
+
+    return f"{base}{pair.quote_asset}M"
+
+
 def binance_funding_request(
     symbol: str,
     *,
@@ -144,6 +199,50 @@ def bybit_funding_request(
     )
 
 
+def gate_funding_request(
+    symbol: str,
+    *,
+    limit: int = 21,
+) -> tuple[str, dict[str, Any]]:
+    return (
+        "https://api.gateio.ws/api/v4/futures/usdt/"
+        "funding_rate",
+        {"contract": symbol, "limit": int(limit)},
+    )
+
+
+def kucoin_funding_request(
+    symbol: str,
+    *,
+    limit: int = 21,
+) -> tuple[str, dict[str, Any]]:
+    """A KuCoin filtra por janela de tempo, não por quantidade.
+
+    Não existe `limit` nesse endpoint: pede-se `from`/`to` em
+    milissegundos. Converto a quantidade desejada em uma janela
+    de 8 h por amostra, com folga de dois dias — assim um par que
+    liquide de 4 em 4 horas também devolve amostras suficientes,
+    e o excesso é cortado depois. Pedir de menos seria pior:
+    série curta não anualiza, por decisão da 31A.
+    """
+
+    import time
+
+    agora_ms = int(time.time() * 1000)
+    janela_ms = int(limit) * 8 * 60 * 60 * 1000
+    folga_ms = 2 * 24 * 60 * 60 * 1000
+
+    return (
+        "https://api-futures.kucoin.com/api/v1/contract/"
+        "funding-rates",
+        {
+            "symbol": symbol,
+            "from": agora_ms - janela_ms - folga_ms,
+            "to": agora_ms,
+        },
+    )
+
+
 # --- Parsers ---------------------------------------------------
 
 
@@ -155,6 +254,7 @@ def _build(
     rate_keys: tuple[str, ...],
     time_key: str,
     mark_key: str | None = None,
+    moment: Callable[[Any], datetime] = moment_from_milliseconds,
 ) -> FundingParseResult:
     rates: list[FundingRate] = []
     skipped: list[SkippedFundingEntry] = []
@@ -187,15 +287,33 @@ def _build(
             )
             continue
 
+        # `str(raw_rate)` logo abaixo converteria um float em
+        # silencio, e `to_decimal` nunca chegaria a ve-lo. Seria
+        # exatamente a conversao que a Fase 18 recusou ao proibir
+        # float em `to_decimal`, reintroduzida por um `str()`. A
+        # venue que expos isso foi a KuCoin, que publica a taxa
+        # como numero JSON -- a correcao de verdade e decodificar
+        # com parse_float=Decimal no transporte, e esta guarda
+        # existe para que esquecer aquilo falhe alto.
+        if isinstance(raw_rate, float):
+            skipped.append(
+                SkippedFundingEntry(
+                    raw=str(dict(entry))[:120],
+                    reason=(
+                        "taxa veio como float: decodifique o "
+                        "JSON com parse_float=Decimal"
+                    ),
+                )
+            )
+            continue
+
         try:
             rates.append(
                 FundingRate(
                     venue_id=venue_id,
                     instrument_id=instrument_id,
                     rate=str(raw_rate),
-                    funding_time=moment_from_milliseconds(
-                        entry[time_key]
-                    ),
+                    funding_time=moment(entry[time_key]),
                     mark_price=(
                         str(entry[mark_key])
                         if mark_key
@@ -318,6 +436,62 @@ def parse_bybit_funding(
     )
 
 
+def parse_gate_funding(
+    payload: Any,
+    *,
+    instrument_id: str,
+) -> FundingParseResult:
+    if not isinstance(payload, list):
+        raise FundingDataError(
+            "A Gate.io devolve uma lista em "
+            "/futures/usdt/funding_rate."
+        )
+
+    # `t` em SEGUNDOS, unica das cinco venues assim.
+    return _build(
+        "GATE",
+        instrument_id,
+        payload,
+        rate_keys=("r",),
+        time_key="t",
+        moment=moment_from_seconds,
+    )
+
+
+def parse_kucoin_funding(
+    payload: Any,
+    *,
+    instrument_id: str,
+) -> FundingParseResult:
+    if not isinstance(payload, Mapping):
+        raise FundingDataError(
+            "A KuCoin devolve um objeto com `data`."
+        )
+
+    code = str(payload.get("code", "200000"))
+
+    if code != "200000":
+        raise FundingDataError(
+            "A KuCoin recusou a consulta de funding: "
+            f"code={code} msg={payload.get('msg')}"
+        )
+
+    entries = payload.get("data")
+
+    if not isinstance(entries, list):
+        raise FundingDataError(
+            "Campo `data` ausente na resposta da KuCoin."
+        )
+
+    return _build(
+        "KUCOIN",
+        instrument_id,
+        entries,
+        rate_keys=("fundingRate",),
+        time_key="timepoint",
+    )
+
+
 FUNDING_VENUES: dict[str, dict[str, Any]] = {
     "BINANCE": {
         "symbol": binance_perpetual_symbol,
@@ -333,5 +507,15 @@ FUNDING_VENUES: dict[str, dict[str, Any]] = {
         "symbol": bybit_perpetual_symbol,
         "request": bybit_funding_request,
         "parse": parse_bybit_funding,
+    },
+    "GATE": {
+        "symbol": gate_perpetual_symbol,
+        "request": gate_funding_request,
+        "parse": parse_gate_funding,
+    },
+    "KUCOIN": {
+        "symbol": kucoin_perpetual_symbol,
+        "request": kucoin_funding_request,
+        "parse": parse_kucoin_funding,
     },
 }

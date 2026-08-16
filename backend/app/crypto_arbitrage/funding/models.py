@@ -72,6 +72,31 @@ def moment_from_milliseconds(raw: Any) -> datetime:
     )
 
 
+def moment_from_seconds(raw: Any) -> datetime:
+    """Converte epoch em segundos para instante com timezone.
+
+    Existe porque a Gate.io publica `t` em segundos enquanto
+    Binance, OKX, Bybit e KuCoin publicam em milissegundos.
+    Alimentar `moment_from_milliseconds` com segundos devolve uma
+    data de 1970 **sem erro nenhum**, e o intervalo derivado sai
+    mil vezes menor — o que anualiza por 876.000 em vez de 1.095.
+    Erro silencioso e plausível, então a unidade passou a ser
+    declarada pela venue em vez de assumida.
+    """
+
+    try:
+        seconds = int(str(raw).strip())
+    except (TypeError, ValueError) as exc:
+        raise DomainValidationError(
+            f"Instante inválido: {raw!r}."
+        ) from exc
+
+    return datetime.fromtimestamp(
+        seconds,
+        tz=timezone.utc,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class FundingRate:
     """Uma liquidação de funding, já ocorrida ou prevista."""
