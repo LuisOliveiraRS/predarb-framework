@@ -20,7 +20,7 @@
 >
 > Em **15/08/2026**, o pré-voo de ligar o funding revelou o defeito do limitador de taxa local, corrigido e merjado pelo commit `8ba6ff5`.
 >
-> Em **16/08/2026** veio a **Fase 22A**, fora da ordem: funding público de Gate.io e KuCoin, para o carrego que o usuário escolheu operar. Ela revelou uma conversão silenciosa de `float` que estava latente no parser desde a 31A. São **1305 testes aprovados**, mais 34 de integração. Está em branch, **ainda não merjada**.
+> Em **16/08/2026** veio a **Fase 22A**, fora da ordem: funding público de Gate.io e KuCoin, para o carrego que o usuário escolheu operar. Ela revelou uma conversão silenciosa de `float` que estava latente no parser desde a 31A. São **1305 testes aprovados**, mais 34 de integração. Merjada na `main` pelo commit `726a219`.
 >
 > **Tudo acima está em produção desde 15/08/2026**, quando `main` foi empurrada com autorização explícita e voltou a ficar sincronizada com `origin/main`. Até esse push, a correção do limitador estava merjada localmente mas **não implantada** — ver a seção 3, porque a lição vale mais que o incidente.
 
@@ -115,7 +115,8 @@ Todas as branches de feature já foram merjadas. Merges recentes, **todos implan
 - `feature/phase-21b-deterministic-replay`, com as Fases 21A e 21B juntas — merge `3f19507` em 14/08/2026;
 - `feature/phase-21c-friction-and-margin`, que fecha a Fase 21 — merge `27b38d0` em 14/08/2026;
 - `feature/phase-31c-funding-panel`, com a Fase 31 inteira — merge `a2bb55f` em 15/08/2026;
-- `fix/funding-rate-limit-wait`, do defeito achado no pré-voo do funding — merge `8ba6ff5` em 15/08/2026.
+- `fix/funding-rate-limit-wait`, do defeito achado no pré-voo do funding — merge `8ba6ff5` em 15/08/2026;
+- `feature/phase-22a-gate-kucoin-funding`, com o funding público de Gate.io e KuCoin — merge `726a219` em 16/08/2026.
 
 Atenção ao ler esta lista: os dois últimos itens **não** foram implantados pelo push imediatamente seguinte. Ficaram cinco commits parados na `main` local até 15/08/2026, e a redação anterior desta seção — "todos implantados pelo push seguinte" — afirmava o contrário. Merjar e implantar são eventos distintos, e esta lista só registra o primeiro.
 
