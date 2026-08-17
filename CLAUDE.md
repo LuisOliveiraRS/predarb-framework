@@ -2263,12 +2263,12 @@ A taxa efetiva por conta é a **Fase 25**, e é ela que muda o quadro: a 21C mos
 
 ### Prioridade recomendada
 
-**A lista abaixo é a original, de 30/07/2026, e está registrada como foi escrita.** Os quatro primeiros itens foram cumpridos; a partir do quinto ela deixou de descrever o caminho, e a substituição vem logo depois.
+**A lista abaixo é a original, de 30/07/2026, e está registrada como foi escrita.** Os dois primeiros itens foram cumpridos e o terceiro só em parte; do quarto em diante ela deixou de descrever o caminho, e a substituição vem logo depois.
 
 1. Binance, OKX e Bybit — dados públicos. **Feito**, Fase 19.
 2. Scanner CEX-CEX Paper. **Feito**, Fase 20 — e o resultado foi negativo.
 3. Kraken, Coinbase e KuCoin. **Parcial**: a KuCoin entrou por outro caminho, funding e não books.
-4. Jupiter e 1inch read-only.
+4. Jupiter e 1inch read-only. **Não feito** — Fase 23, sem data.
 5. CEX-DEX Paper.
 6. Integrações diretas Uniswap, Curve, Raydium e PancakeSwap.
 7. Cross-chain por último.
