@@ -1861,6 +1861,44 @@ Os três valores de BTC que já tinham conferência independente batem na tercei
 
 O que as cinco venues fazem é alargar o spread entre a maior e a menor: em LINK, 10,69% na OKX contra 4,44% na Bybit são **6,25 pontos**. Isso reforça o candidato já registrado no bloco da 31B — perpétuo contra perpétuo — sem torná-lo recomendação.
 
+#### Defeito encontrado ao ligar em produção — corrigido em 16/08/2026
+
+As cinco venues foram ligadas em produção no mesmo dia, e o painel entregou as 25 séries sem falha. O defeito não estava nos erros: estava numa coluna que passa despercebida.
+
+```text
+Par        Venue     ...  Amostras
+BTC/USDT   BINANCE   ...  21
+BTC/USDT   BYBIT     ...  21
+BTC/USDT   GATE      ...  21
+BTC/USDT   KUCOIN    ...  27     <-
+BTC/USDT   OKX       ...  21
+```
+
+**A KuCoin era medida sobre 9 dias e as demais sobre 7.** Causa direta da 22A: como o endpoint dela não aceita `limit` e filtra por `from`/`to`, a janela foi calculada com folga de dois dias para cobrir pares de 4 h — e a folga virou **dado real** em vez de margem.
+
+O estrago não é acadêmico, porque o painel existe para comparar venues lado a lado, e a comparação deixou de ser entre iguais.
+
+Medição do mesmo instante, `INJ/USDT` na KuCoin:
+
+```text
+27 amostras  ->  +0,79%     parecia divergir das outras quatro
+21 amostras  ->  -1,06%     negativo, como as outras
+```
+
+As seis liquidações extras eram de 8 e 9 de agosto, **anteriores à virada do funding, e todas positivas**. O painel exibia uma divergência entre venues que **não existia** — e ela chegou a ser registrada aqui como achado digno de nota, com a hipótese de a KuCoin ter mecânica de contrato diferente. Era artefato nosso.
+
+**E o viés não tem direção fixa.** No mesmo instante, o BTC ia de 8,08% para 6,95% com a janela maior — para baixo, ao contrário do INJ. Isso é pior que um viés constante: não dá para corrigir de cabeça ao ler a tabela, o que torna a normalização obrigatória e não cosmética.
+
+**Correção:** `FundingSource.fetch_series` passou a truncar em `samples`, mantendo as **mais recentes**. Ficou como invariante de toda venue, e não remendo na KuCoin — se alguma outra passar a devolver mais do que o pedido, entra normalizada em vez de contaminar a comparação em silêncio.
+
+Verificação, mesmo ciclo, depois da correção: `INJ/USDT` na KuCoin em **−0,93%**, e o BTC subindo de 6,95% para 8,63%.
+
+Três lições que valem para os próximos coletores:
+
+1. **Contar não basta; é preciso contar a mesma coisa.** O pré-voo de 15/08 ensinou a conferir o número de séries, e ele passou — 25 de 25. O que ninguém conferia era se as séries eram **comparáveis entre si**;
+2. **Folga de parâmetro vira dado.** Pedir com margem é hábito saudável em requisição, e traiçoeiro quando o excedente entra na estatística. Quem pede com folga precisa cortar na volta;
+3. **O sintoma foi uma coluna secundária.** Não houve erro, alerta nem contagem errada — só `27` onde as vizinhas diziam `21`. Painel que mostra o tamanho da amostra permitiu enxergar; sem essa coluna, o artefato teria virado conclusão sobre o mercado.
+
 ### 31C — painel do monitor de funding
 
 Implementada em 15/08/2026. Fecha a Fase 31. 1266 testes antes, 1282 depois.

@@ -62,6 +62,51 @@ class FundingSource:
         self,
         pair: SymbolPair,
     ) -> FundingSeries:
-        return (
+        """Série com **no máximo** `samples` liquidações.
+
+        O truncamento é invariante de comparabilidade, e não
+        detalhe de uma venue. O painel existe para comparar
+        venues lado a lado, e isso exige que todas sejam medidas
+        sobre a **mesma janela**.
+
+        Quem forçou a regra foi a KuCoin, cujo endpoint não
+        aceita `limit` e filtra por `from`/`to`: a folga da
+        janela virava dado real, e ela chegava com 27 liquidações
+        onde as demais traziam 21 — 9 dias contra 7.
+
+        O estrago não era teórico. Medido em 16/08/2026, com o
+        INJ/USDT:
+
+        ```text
+        27 amostras  ->  +0,79%   (parecia divergir das outras)
+        21 amostras  ->  -1,06%   (negativo, como as outras)
+        ```
+
+        As 6 liquidações extras eram anteriores à virada do
+        funding e todas positivas. O painel exibia uma
+        divergência entre venues que **não existia**.
+
+        E o viés não tem direção fixa: no mesmo instante, o BTC
+        ia de 8,08% para 6,95% com a janela maior. Não dá para
+        corrigir de cabeça ao ler a tabela, o que torna a
+        normalização obrigatória e não cosmética.
+
+        Vale para toda venue: se alguma passar a devolver mais
+        do que o pedido, entra normalizada em vez de contaminar a
+        comparação em silêncio.
+        """
+
+        serie = (
             await self.fetch_parse_result(pair)
         ).as_series()
+
+        if len(serie.rates) <= self.samples:
+            return serie
+
+        # `FundingSeries` já reordena cronologicamente, então as
+        # mais recentes são o fim da tupla.
+        return FundingSeries(
+            venue_id=serie.venue_id,
+            instrument_id=serie.instrument_id,
+            rates=tuple(serie.rates[-self.samples :]),
+        )
