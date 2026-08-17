@@ -2224,16 +2224,33 @@ Avaliar:
 
 ### CEXs solicitadas
 
-| CEX | Liquidez de planejamento | Taxa de referência fornecida | Uso pretendido |
-|---|---:|---:|---|
-| Binance | máxima | 0,1% ou menos | alto volume e pares |
-| OKX | alta | 0,08% / 0,1% | API V5 |
-| Bybit | alta | 0,1% | spot/derivativos |
-| Kraken | média/alta | 0,16% / 0,26% | estabilidade |
-| Coinbase | alta | variável | mercado institucional |
-| KuCoin | média | 0,1% | altcoins |
+| CEX | Liquidez de planejamento | Taxa de referência fornecida | Uso pretendido | Estado em 16/08/2026 |
+|---|---:|---:|---|---|
+| Binance | máxima | 0,1% ou menos | alto volume e pares | books + funding, em produção |
+| OKX | alta | 0,08% / 0,1% | API V5 | books + funding, em produção |
+| Bybit | alta | 0,1% | spot/derivativos | books + funding, em produção |
+| Gate.io | média | — | funding, escolha do usuário | **funding, em produção** |
+| KuCoin | média | 0,1% | altcoins | **funding, em produção** |
+| Kraken | média/alta | 0,16% / 0,26% | estabilidade | não implementada |
+| Coinbase | alta | variável | mercado institucional | não implementada |
+
+A Gate.io não constava da lista original: entrou em 16/08/2026 por escolha do usuário, junto com Bybit e KuCoin, como praça para o carrego de funding. Kraken e Coinbase continuam sem implementação, e a razão mudou — ver a nota da prioridade adiante.
 
 Esses valores são apenas entradas de planejamento. Não hardcode taxas. Elas variam por conta, tier, produto, par, região, maker/taker e descontos. Consultar a taxa efetiva da conta ou usar configuração versionada e conservadora.
+
+#### Taxas observadas, não configuradas — 16/08/2026
+
+A sondagem da Fase 22A trouxe as taxas publicadas pela **Gate.io** no próprio endpoint de contrato, `/api/v4/futures/usdt/contracts/BTC_USDT`:
+
+```text
+taker_fee_rate   0.00075     7,5 bps
+maker_fee_rate  -0.0001      rebate de 1 bp
+funding_interval 28800       8h, declarado
+```
+
+Ficam aqui como **observação datada**, e deliberadamente **não** viraram configuração: são as taxas públicas de tabela, não as efetivas da conta, e a regra logo acima proíbe exatamente essa promoção. O `maker_fee_rate` negativo é rebate, o que importa saber antes de modelar qualquer estratégia que repouse ordem no livro — mas contar com maker exige que a ordem seja preenchida, e a Fase 20A já registra por que a hipótese conservadora é taker nas duas pontas.
+
+A taxa efetiva por conta é a **Fase 25**, e é ela que muda o quadro: a 21C mostrou que o custo domina o resultado, com 41 bps de déficit contra 30 bps de custo configurado.
 
 ### Web3 solicitada
 
@@ -2246,15 +2263,39 @@ Esses valores são apenas entradas de planejamento. Não hardcode taxas. Elas va
 
 ### Prioridade recomendada
 
-1. Binance, OKX e Bybit — dados públicos.
-2. Scanner CEX-CEX Paper.
-3. Kraken, Coinbase e KuCoin.
+**A lista abaixo é a original, de 30/07/2026, e está registrada como foi escrita.** Os quatro primeiros itens foram cumpridos; a partir do quinto ela deixou de descrever o caminho, e a substituição vem logo depois.
+
+1. Binance, OKX e Bybit — dados públicos. **Feito**, Fase 19.
+2. Scanner CEX-CEX Paper. **Feito**, Fase 20 — e o resultado foi negativo.
+3. Kraken, Coinbase e KuCoin. **Parcial**: a KuCoin entrou por outro caminho, funding e não books.
 4. Jupiter e 1inch read-only.
 5. CEX-DEX Paper.
 6. Integrações diretas Uniswap, Curve, Raydium e PancakeSwap.
 7. Cross-chain por último.
 
 Cross-chain não deve entrar inicialmente no hot path. Preferir inventário pré-financiado e rebalanceamento separado.
+
+#### Por que a lista original perdeu validade
+
+Ela foi escrita antes de existir qualquer medição, e presume que **arbitragem espacial** é a mecânica alvo — os itens 2, 5 e 6 são todos variações disso. Duas medições derrubaram a premissa:
+
+- **14/08/2026** — 2,19 bps de edge bruto no melhor de dezoito pares, contra 40 bps de custo. Vão de dezoito vezes que nenhum ajuste de parâmetro fecha;
+- **mesma data** — pares menos líquidos são **piores**, não melhores, porque a estratégia paga o spread nas duas pernas. Isso enfraquece "acrescentar venues" como caminho, que é o item 3.
+
+O que sobrou de pé para Kraken e Coinbase é um argumento que **nenhuma medição testou**: atendem público e trilhos fiduciários diferentes das venues asiáticas, e podem divergir por razão estrutural em vez de por iliquidez. É hipótese, não resultado, e o jeito de resolvê-la é medir antes de construir — como se fez em 14/08.
+
+#### Prioridade em vigor desde 16/08/2026
+
+A mecânica alvo passou a ser **carrego de funding**, escolhida pelo usuário, em Bybit, Gate.io e KuCoin.
+
+1. **Feito** — funding público das cinco venues. Fases 31 e 22A, em produção.
+2. **Taxa efetiva por conta — Fase 25.** É o próximo passo de maior impacto, e a razão é a 21C: o custo domina o resultado. Continua somente leitura, com chaves sem permissão de trade nem saque.
+3. Coleta contínua e persistida do funding, para enxergar **picos** em vez de retratos. Hoje o histórico morre no restart, e o valor de monitorar está justamente nos picos, que duram dias.
+4. Medir o **spread de funding entre venues**, candidato registrado na seção 5 e nunca medido — LINK a 10,69% na OKX contra 4,44% na Bybit. Note que são derivativos nas duas pernas.
+5. Kraken e Coinbase, **se e quando** houver razão medida para elas.
+6. DEX e cross-chain seguem depois, sem mudança.
+
+**Ressalva que precisa viajar junto:** os itens 2 a 4 são de medição e monitoramento. Embolsar funding exige **manter posição vendida em perpétuo**, o que é execução — Fases 26 e 27, atrás do checklist da seção 26, cujo item regulatório o usuário decidiu dispensar em 16/08/2026. Nada nesta lista autoriza execução.
 
 ---
 
